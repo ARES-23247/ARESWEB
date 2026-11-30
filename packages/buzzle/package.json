@@ -18,7 +18,7 @@
   "dependencies": {
     "@ares/ui": "workspace:*",
     "@ares/game-common": "workspace:*",
-    "lucide-react": "^1.77.0",
+    "lucide-react": "^1.82.0",
     "dompurify": "^3.5.0"
   },
   "peerDependencies": {
