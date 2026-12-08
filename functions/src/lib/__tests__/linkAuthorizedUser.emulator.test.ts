@@ -79,7 +79,7 @@ describe.skipIf(!emulatorHost)("linkAuthorizedUserByEmail (Firestore emulator)",
       expect(attackerDoc.exists).toBe(false);
     });
 
-    it("drops an archived pre-authorization instead of inheriting it", async () => {
+    it("preserves an archived pre-authorization without inheriting it", async () => {
       const email = `archived-${runId}@example.test`;
       const uid = `returning-${runId}`;
 
@@ -94,12 +94,14 @@ describe.skipIf(!emulatorHost)("linkAuthorizedUserByEmail (Firestore emulator)",
         email,
         emailVerified: true,
       });
-      expect(linked).toBe(true);
+      expect(linked).toBe(false);
 
       expect(
         (await adminDb.collection("authorized_users").doc(uid).get()).exists,
       ).toBe(false);
-      expect((await invite.get()).exists).toBe(false);
+      const archived = await invite.get();
+      expect(archived.exists).toBe(true);
+      expect(archived.data()?.isDeleted).toBe(1);
     });
   },
 );
