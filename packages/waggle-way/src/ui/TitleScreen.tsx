@@ -87,10 +87,11 @@ export default function TitleScreen({
       <div className="ww-title-content">
         <p className="ww-title-kicker">SMALL BEES. BIG ADVENTURE.</p>
         <h1>
+          <span className="sr-only">Waggle Way</span>
           <svg
             viewBox="-1 -1 62 10"
-            role="img"
-            aria-label="Waggle Way"
+            aria-hidden="true"
+            focusable="false"
             shapeRendering="crispEdges"
           >
             <path

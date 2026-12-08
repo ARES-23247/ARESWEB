@@ -246,7 +246,7 @@ export default function EventFormRoster({
   const handleQuickCheckin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editId || !selectedMemberIdToCheckin || !canManageAttendance) return;
-    const member = teamMembers.find((m) => m.uid === selectedMemberIdToCheckin);
+    const member = displayedMembers.find((m) => m.uid === selectedMemberIdToCheckin);
     if (!member) return;
     await handleRollCallMember(member.uid, member.nickname, true);
     setSelectedMemberIdToCheckin("");

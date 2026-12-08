@@ -1,5 +1,5 @@
 /** @sim {"name": "The Great Bee Adventure", "requiresContext": false} */
-import React, { useState } from "react";
+import { useState } from "react";
 
 interface Choice {
   text: string;

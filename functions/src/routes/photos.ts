@@ -183,7 +183,7 @@ router.get("/", ensureTeamMember, asyncHandler(async (req, res) => {
   const hasMore = visible.length > limit || (!exhausted && scanned >= MAX_PHOTO_SCAN_DOCUMENTS);
   const page = visible.slice(0, limit);
   const nextCursor = hasMore
-    ? (page.length > 0 ? page[page.length - 1]?.id ?? null : scanCursor?.id ?? null)
+    ? (visible.length > limit ? page[page.length - 1]?.id ?? null : scanCursor?.id ?? null)
     : null;
   res.json({
     photos: page.map((doc) => photoDto(doc.id, doc.data())),
@@ -307,7 +307,9 @@ router.get("/public", asyncHandler(async (req, res) => {
   res.json({
     photos,
     hasMore,
-    nextCursor: hasMore ? (page.length > 0 ? page[page.length - 1].id : fallbackCursor?.id ?? null) : null,
+    nextCursor: hasMore
+      ? (candidates.length > limit ? page[page.length - 1]?.id ?? null : fallbackCursor?.id ?? null)
+      : null,
   });
 }));
 

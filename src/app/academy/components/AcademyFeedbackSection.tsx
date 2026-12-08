@@ -79,6 +79,7 @@ export default function AcademyFeedbackSection({
       <AnimatePresence>
         {negativeFeedbackOpen && (
           <motion.div
+            data-focus-trap-root
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -119,7 +120,7 @@ export default function AcademyFeedbackSection({
                   value={feedbackComment}
                   onChange={(event) => setFeedbackComment(event.target.value)}
                   rows={5}
-                  className="w-full bg-black/40 border border-white/10 ares-cut-sm p-3 text-sm text-white placeholder:text-marble/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ares-cyan resize-y"
+                  className="w-full bg-black/40 border border-white/10 ares-cut-sm p-3 text-sm text-white placeholder:text-marble/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ares-cyan resize-y"
                   placeholder="Tell us what would make this lesson more useful."
                 />
                 <div className="flex justify-end gap-3 mt-6">
@@ -148,8 +149,8 @@ export default function AcademyFeedbackSection({
           <BookOpen size={64} className="text-ares-gold rotate-12" />
         </div>
         <div className="relative z-10">
-          <h4 className="text-xl font-bold text-white mb-2">Was this helpful?</h4>
-          <p className="text-white/50 text-sm mb-6 max-w-md">
+          <h2 className="text-xl font-bold text-white mb-2">Was this helpful?</h2>
+          <p className="text-marble/65 text-sm mb-6 max-w-md">
             Your feedback helps our engineering team improve the documentation
             for the entire community.
           </p>

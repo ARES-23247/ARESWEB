@@ -125,6 +125,20 @@ describe("Outreach Router Backend Endpoints", () => {
         expect.arrayContaining([expect.objectContaining({ title: "Archived Demo" })]),
       );
     });
+
+    it("rejects missing pagination cursors with 400 INVALID_CURSOR", async () => {
+      req.query = { cursor: "nonexistent_outreach_id" };
+      const mockDocRef = adminDb.collection("outreach_logs").doc("nonexistent_outreach_id") as any;
+      mockDocRef.get.mockResolvedValueOnce({ exists: false });
+
+      await getHandler("/", "get")(req, res, next);
+      expect(next).toHaveBeenCalledWith(expect.objectContaining({ status: 400, code: "INVALID_CURSOR" }));
+
+      next.mockClear();
+      mockDocRef.get.mockResolvedValueOnce({ exists: false });
+      await getHandler("/admin", "get")(req, res, next);
+      expect(next).toHaveBeenCalledWith(expect.objectContaining({ status: 400, code: "INVALID_CURSOR" }));
+    });
   });
 
   describe("GET /api/outreach/admin - Fetch all logs for admin", () => {

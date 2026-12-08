@@ -422,14 +422,12 @@ export default function AcademyPage() {
             )}
 
             {!slug && !listLoading && !listError && allDocs.length > 0 && (
-              <>
-                {!isAresLib && <AcademyRookieBanner documents={allDocs} />}
-                <LearningLibraryLanding
-                  documents={allDocs}
-                  library={isAresLib ? "areslib" : "academy"}
-                  progress={academyProgress}
-                />
-              </>
+              <LearningLibraryLanding
+                documents={allDocs}
+                library={isAresLib ? "areslib" : "academy"}
+                banner={!isAresLib ? <AcademyRookieBanner documents={allDocs} /> : undefined}
+                progress={academyProgress}
+              />
             )}
 
             {currentDoc && !docLoading && (
@@ -603,9 +601,9 @@ export default function AcademyPage() {
                     <div className="mt-12 space-y-6">
                       <div className="flex items-center gap-3">
                         <div className="h-px flex-1 bg-white/5" />
-                        <h3 className="text-xs font-black uppercase tracking-[0.3em] text-ares-gold">
+                        <h2 className="text-xs font-black uppercase tracking-[0.3em] text-ares-gold">
                           Interactive Logic Visualization
-                        </h3>
+                        </h2>
                         <div className="h-px flex-1 bg-white/5" />
                       </div>
                       <React.Suspense

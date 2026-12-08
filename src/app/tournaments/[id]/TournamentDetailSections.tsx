@@ -542,7 +542,7 @@ export function TournamentAnalyticsSidebar({
                 placeholder="Filter team # or name..."
                 value={teamSearchQuery}
                 onChange={(e) => setTeamSearchQuery(e.target.value)}
-                className="w-full bg-black/40 border border-white/10 rounded pl-8 pr-3 py-1.5 text-xs text-white placeholder-marble/40 focus:outline-none focus:border-ares-gold transition-all"
+                className="w-full bg-black/40 border border-white/10 rounded pl-8 pr-3 py-1.5 text-xs text-white placeholder-marble/60 focus:outline-none focus:border-ares-gold transition-all"
               />
             </div>
           )}
@@ -550,7 +550,7 @@ export function TournamentAnalyticsSidebar({
           <div className="overflow-hidden border border-white/5 rounded-xl bg-black/35 max-h-[380px] overflow-y-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="bg-white/5 text-marble/50 text-[10px] uppercase font-black tracking-widest border-b border-white/5 sticky top-0 bg-zinc-900/90 backdrop-blur-sm">
+                <tr className="bg-app-surface-elevated/95 text-marble/65 text-[10px] uppercase font-black tracking-widest border-b border-white/5 sticky top-0 backdrop-blur-sm">
                   <th className="px-3 py-2 w-10">#</th>
                   <th className="px-3 py-2">Team</th>
                   <th className="px-3 py-2">Name</th>
@@ -638,6 +638,7 @@ export function TournamentPhotoLightbox({
   if (!photo) return null;
   return (
     <div
+      data-focus-trap-root
       role="dialog"
       aria-modal="true"
       aria-labelledby="tournament-photo-caption"
@@ -646,8 +647,9 @@ export function TournamentPhotoLightbox({
     >
       <div
         ref={dialogRef}
+        tabIndex={-1}
         onClick={(event) => event.stopPropagation()}
-        className="relative max-w-4xl max-h-[80vh] overflow-hidden rounded-xl border border-white/15 bg-black"
+        className="relative max-w-4xl max-h-[80vh] overflow-hidden rounded-xl border border-white/15 bg-black focus:outline-none"
       >
         <img
           src={photo.src}

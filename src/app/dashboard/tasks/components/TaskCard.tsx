@@ -185,10 +185,10 @@ export default function TaskCard({
         <div className="flex -space-x-1.5 overflow-hidden">
           {task.assignees?.slice(0, 4).map((uid) => {
             const profile = teamProfiles.find((p) => p.uid === uid);
+            const name = profile?.nickname || "Unknown member";
             const avatar =
               profile?.avatar ||
-              `https://api.dicebear.com/9.x/bottts/svg?seed=${uid}`;
-            const name = profile?.nickname || "Unknown member";
+              `https://api.dicebear.com/9.x/bottts/svg?seed=${encodeURIComponent(name)}`;
             return (
               <img
                 key={uid}

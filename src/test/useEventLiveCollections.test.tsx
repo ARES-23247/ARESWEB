@@ -1,12 +1,13 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { onSnapshot } from "firebase/firestore";
+import { limit, onSnapshot } from "firebase/firestore";
 import { useEventLiveCollections } from "@/app/dashboard/events/hooks/useEventLiveCollections";
 
 vi.mock("firebase/firestore", () => ({
   collection: vi.fn((_db, ...segments: string[]) => ({
     path: segments.join("/"),
   })),
+  limit: vi.fn((count: number) => ({ limit: count })),
   orderBy: vi.fn(() => ({ field: "uploadedAt" })),
   query: vi.fn((reference) => reference),
   onSnapshot: vi.fn(),
@@ -71,6 +72,8 @@ describe("useEventLiveCollections", () => {
     const photos = subscriptions.find(({ path }) => path.endsWith("/photos"));
     expect(signups).toBeDefined();
     expect(photos).toBeDefined();
+    expect(limit).toHaveBeenCalledWith(200);
+    expect(vi.mocked(limit).mock.calls.length).toBeGreaterThanOrEqual(2);
 
     act(() => {
       signups?.next({

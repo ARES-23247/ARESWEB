@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { GitCompare } from "lucide-react";
 import DocumentDiffViewer from "./dashboard/DocumentDiffViewer";
 
@@ -36,14 +36,14 @@ export default function RevisionHistoryTable<T extends GenericRevision>({
     return (
       <div className="flex flex-col items-center justify-center py-20 gap-2">
         <span className="w-6 h-6 border-2 border-ares-gold border-t-transparent rounded-full animate-spin"></span>
-        <span className="text-[10px] text-marble/55">Loading revision history...</span>
+        <span className="text-[10px] text-marble/65">Loading revision history...</span>
       </div>
     );
   }
 
   if (revisions.length === 0) {
     return (
-      <div className="py-16 text-center text-xs font-mono text-marble/45 border border-dashed border-white/10 rounded-lg bg-black/15">
+      <div className="py-16 text-center text-xs font-mono text-marble/65 border border-dashed border-white/10 rounded-lg bg-black/15">
         No past revision logs recorded.
       </div>
     );

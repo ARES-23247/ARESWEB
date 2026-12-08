@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { X, Search, Play } from "lucide-react";
 import { authenticatedFetch } from "@/lib/api";
@@ -103,7 +103,7 @@ export default function VideoPickerModal({ isOpen, onClose, onSelect }: VideoPic
               placeholder="Search videos by title or description..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-black/60 border border-white/10 rounded pl-9 pr-3 py-2 text-xs text-white focus:outline-none focus:border-ares-red transition-colors placeholder:text-marble/25 focus-visible:ring-2 focus-visible:ring-ares-cyan"
+              className="w-full bg-black/60 border border-white/10 rounded pl-9 pr-3 py-2 text-xs text-white focus:outline-none focus:border-ares-red transition-colors placeholder:text-marble/60 focus-visible:ring-2 focus-visible:ring-ares-cyan"
             />
           </div>
 

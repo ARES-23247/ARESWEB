@@ -26,10 +26,16 @@ export function computeOutreachStats<T extends OutreachExportRecord>(logs: T[]) 
   };
 }
 
-export function escapeSpreadsheetCsvCell(value: unknown): string {
+export function escapeSpreadsheetCsvCell(
+  value: unknown,
+  options?: { preserveNewlines?: boolean },
+): string {
   const raw = String(value ?? "");
   const needsPrefix = /^[\t\r\n ]*[=+\-@]|^[\t\r]/u.test(raw);
-  const text = `${needsPrefix ? "'" : ""}${raw.replace(/[\r\n]+/g, " ")}`;
+  const normalized = options?.preserveNewlines
+    ? raw.replace(/\r\n?/g, "\n")
+    : raw.replace(/[\r\n]+/g, " ");
+  const text = `${needsPrefix ? "'" : ""}${normalized}`;
   return `"${text.replace(/"/g, '""')}"`;
 }
 
@@ -46,7 +52,9 @@ export function buildOutreachCsv(logs: OutreachExportRecord[]): string {
       log.impactSummary || "",
     ]),
   ];
-  return rows.map((row) => row.map(escapeSpreadsheetCsvCell).join(",")).join("\r\n");
+  return rows
+    .map((row) => row.map((cell) => escapeSpreadsheetCsvCell(cell)).join(","))
+    .join("\r\n");
 }
 
 export function createOutreachCsvDataUrl(logs: OutreachExportRecord[]): string {

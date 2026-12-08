@@ -1,6 +1,5 @@
 "use client";
 
-import React from "react";
 import { MotionConfig, motion } from "framer-motion";
 import { Scale, BookOpen, CreditCard, ShieldAlert } from "lucide-react";
 

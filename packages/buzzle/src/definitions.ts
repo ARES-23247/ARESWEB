@@ -18,7 +18,7 @@ function text(value: unknown, limit: number): string {
   if (typeof value !== "string") return "";
   return (DOMPurify.sanitize(value.slice(0, 20_000), {
     ALLOWED_TAGS: [], ALLOWED_ATTR: [], RETURN_DOM_FRAGMENT: true,
-  }).textContent ?? "").trim().slice(0, limit);
+  })?.textContent ?? "").trim().slice(0, limit);
 }
 
 export function parseBuzzleDefinition(value: unknown, word: string): BuzzleDefinition | null {

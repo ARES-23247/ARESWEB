@@ -232,7 +232,7 @@ export default function SimManager() {
           <li><code className="text-ares-gold">src/components/generated/sim-registry.ts</code> — Lazy imports for React</li>
           <li><code className="text-ares-gold">src/sims/simRegistry.json</code> — Reference (auto-generated, do not edit)</li>
         </ul>
-        <p className="text-xs text-marble/45 mt-2">
+        <p className="text-xs text-marble/65 mt-2">
           Both files are auto-generated from the filesystem. Add sims by creating folders in src/sims/
         </p>
       </div>

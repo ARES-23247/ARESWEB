@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRight,
@@ -33,6 +33,7 @@ import {
   type PublicSeason,
   type PublicSponsor,
 } from "@/lib/publicContentApi";
+import { toPlainText } from "@/lib/contentFormatters";
 import type { TeamEvent } from "@/types/event";
 import { logger } from "@/utils/logger";
 
@@ -445,7 +446,7 @@ export default function Home() {
                     </h3>
                     {latestPost.snippet && (
                       <p className="line-clamp-3 text-sm leading-relaxed text-marble/75">
-                        {latestPost.snippet}
+                        {toPlainText(latestPost.snippet, 200)}
                       </p>
                     )}
                   </div>

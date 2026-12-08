@@ -1,5 +1,5 @@
 /** @sim {"name": "Sim 0: The Single Neuron", "requiresContext": false} */
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { Play, RotateCcw, Brain, Zap, Code } from 'lucide-react';
 
 type Mode = 'single' | 'network';

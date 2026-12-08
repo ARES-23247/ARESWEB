@@ -307,4 +307,25 @@ describe("ARES Robotics Studio notebook integration", () => {
     result = await invoke(payload);
     expect(result.next).toHaveBeenCalledWith(expect.objectContaining({ code: "STUDIO_RECEIPT_INVALID" }));
   });
+
+  it("rejects non-HTTPS evidence URIs such as javascript: schemes", async () => {
+    const jsPayload = entry({
+      evidence: [{ kind: "session", referenceId: "s-1", sha256: "a".repeat(64), uri: "javascript:alert(1)" }],
+    });
+    const jsResult = await invoke(jsPayload);
+    expect(jsResult.next).toHaveBeenCalledWith(expect.objectContaining({ status: 400, code: "STUDIO_PAYLOAD_INVALID" }));
+
+    const httpPayload = entry({
+      evidence: [{ kind: "session", referenceId: "s-2", sha256: "b".repeat(64), uri: "http://example.org/log" }],
+    });
+    const httpResult = await invoke(httpPayload);
+    expect(httpResult.next).toHaveBeenCalledWith(expect.objectContaining({ status: 400, code: "STUDIO_PAYLOAD_INVALID" }));
+
+    const httpsPayload = entry({
+      evidence: [{ kind: "session", referenceId: "s-3", sha256: "c".repeat(64), uri: "https://aresfirst.org/logs/s-3" }],
+    });
+    const httpsResult = await invoke(httpsPayload);
+    expect(httpsResult.next).not.toHaveBeenCalled();
+    expect(httpsResult.res.statusCode).toBe(201);
+  });
 });

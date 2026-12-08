@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import { useMemo } from "react";
 import { MapPin } from "lucide-react";
 import { EventItem } from "./types";
 import { TeamLocation } from "@/types/location";
@@ -24,15 +24,15 @@ export default function EventVenueInfo({ event, locations }: EventVenueInfoProps
   return (
     <div className="glass-card border border-white/10 p-6 rounded-2xl bg-black/20 space-y-4 text-left animate-fade-in">
       <div>
-        <h3 className="text-sm font-black text-white uppercase tracking-tight font-heading flex items-center gap-2">
-          <MapPin size={16} className="text-ares-gold" /> Venue Information
-        </h3>
-        <p className="text-[9px] text-marble/50 uppercase font-bold mt-0.5">Directions and facility details</p>
+        <h2 className="text-sm font-black text-white uppercase tracking-tight font-heading flex items-center gap-2">
+          <MapPin aria-hidden="true" size={16} className="text-ares-gold" /> Venue Information
+        </h2>
+        <p className="text-[9px] text-marble/65 uppercase font-bold mt-0.5">Directions and facility details</p>
       </div>
       
       <div className="space-y-3">
         <div>
-          <h4 className="text-xs font-black text-white uppercase tracking-wider">{venueName}</h4>
+          <h3 className="text-xs font-black text-white uppercase tracking-wider">{venueName}</h3>
           {address && (
             <p className="text-[11px] text-marble/70 leading-relaxed mt-1 font-semibold">{address}</p>
           )}

@@ -91,7 +91,7 @@ export default function RobotEditorModal({
     onSubmit(formId, draft);
   };
 
-  const inputClass = "w-full bg-black/40 border border-white/10 ares-cut-sm px-4 py-2.5 text-white placeholder-white/30 focus:border-ares-cyan focus:outline-none focus:ring-2 focus:ring-ares-cyan text-sm";
+  const inputClass = "w-full bg-black/40 border border-white/10 ares-cut-sm px-4 py-2.5 text-white placeholder-marble/60 focus:border-ares-cyan focus:outline-none focus:ring-2 focus:ring-ares-cyan text-sm";
   const labelClass = "block text-xs font-black uppercase tracking-wider text-marble/75 mb-1.5";
 
   return (

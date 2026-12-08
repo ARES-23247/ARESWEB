@@ -1,5 +1,5 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
-import { collection, onSnapshot, orderBy, query } from "firebase/firestore";
+import { collection, limit, onSnapshot, orderBy, query } from "firebase/firestore";
 import { db } from "@/lib/firebaseFirestore";
 import { logger } from "@/utils/logger";
 import type { EventPhoto, EventSignup } from "./useEventEditor";
@@ -25,7 +25,10 @@ export function useEventLiveCollections({
     setSignups([]);
     if (!editId || !isOpen) return;
 
-    const signupsRef = collection(db, "events", editId, "signups");
+    const signupsRef = query(
+      collection(db, "events", editId, "signups"),
+      limit(200),
+    );
     return onSnapshot(
       signupsRef,
       (snapshot) => {
@@ -50,7 +53,11 @@ export function useEventLiveCollections({
     if (!editId || !isOpen) return;
 
     const photosRef = collection(db, "events", editId, "photos");
-    const photosQuery = query(photosRef, orderBy("uploadedAt", "desc"));
+    const photosQuery = query(
+      photosRef,
+      orderBy("uploadedAt", "desc"),
+      limit(200),
+    );
     return onSnapshot(
       photosQuery,
       (snapshot) => {

@@ -1,5 +1,5 @@
 /** @sim {"name": "Sim 3: LLM Attention", "requiresContext": false} */
-import React, { useState, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { MessageSquare } from 'lucide-react';
 
 const SENTENCES = [

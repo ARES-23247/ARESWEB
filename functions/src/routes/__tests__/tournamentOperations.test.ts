@@ -372,6 +372,21 @@ describe("Tournament Championship Operations Routes", () => {
     expect(pitState.batteries).toHaveLength(2);
     expect(pitState.triageItems).toHaveLength(1);
     expect(pitState.checklists.QM4).toEqual(["battery", "autonomous", "gamepads"]);
+
+    // Stale expectedUpdatedAt must fail with 409 PIT_STATE_CONFLICT instead of clobbering newer state
+    const staleConflict = await invokeRoute("put", "/:id/pit-state", {
+      params: { id: "tourney_1" },
+      uid: "mentor_1",
+      role: "mentor",
+      body: {
+        expectedUpdatedAt: "2020-01-01T00:00:00.000Z",
+        checklists: {},
+        batteries: [],
+        triageItems: [],
+      },
+    });
+    expect(staleConflict.error).toMatchObject({ status: 409, code: "PIT_STATE_CONFLICT" });
+    expect((store.pitStates.get("tourney_1") as { batteries?: unknown[] })?.batteries).toHaveLength(2);
   });
 
   it("syncs FTCScout event OPRs and upserts ARES matches while preserving manual match notes", async () => {

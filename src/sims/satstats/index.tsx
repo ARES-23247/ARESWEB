@@ -1,5 +1,5 @@
 /** @sim {"name": "Statistics & Data Distributions", "requiresContext": false} */
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { RefreshCw, CheckCircle2, XCircle, ChevronRight, Plus, Minus } from 'lucide-react';
 
 interface Question {

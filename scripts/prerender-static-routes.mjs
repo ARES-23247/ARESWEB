@@ -20,13 +20,13 @@ const baseUrl = "https://aresfirst.org";
  * and no-JS visitors.
  */
 export const staticPageMetadata = [
-  ["/", "Home", "ARES 23247 is a FIRST® Tech Challenge robotics team in Morgantown, West Virginia."],
+  ["/", "Home", "ARES 23247 is a West Virginia robotics team in Morgantown — the Appalachian Robotics & Engineering Society, a FIRST® Tech Challenge team building robots, technical leaders, and STEM opportunities across West Virginia."],
   ["/biobuzz/simulator", "BIOBUZZ Simulator", "Practice BIOBUZZ driving, scoring, and autonomous routines in your browser.", false, [["BIOBUZZ practice", "Drive solo, add AI teammates and opponents, or build an autonomous routine to export into ARES Studio. Enable JavaScript to use the simulator."]]],
   ["/biobuzz/score-calculator", "BIOBUZZ Score Calculator", "Calculate BIOBUZZ alliance scores, FLOWER ownership, penalties, and ranking points using Competition Manual V1.", false, [
     ["Plan a BIOBUZZ practice match", "Enter AUTO and TELEOP achievements for both alliances, build the four final FLOWER stacks, and calculate opponent foul credits and qualification ranking points. Enable JavaScript to use the calculator."],
     ["Manual V1 scoring", "Based on sections 10.5–10.6 of the 2026–2027 BIOBUZZ Competition Manual V1. Championship RP thresholds are TBA in V1; enter event-specific thresholds when announced. Practice estimates do not model cards or disqualifications."],
   ]],
-  ["/buzzhex", "BUZZHEX · Connect the hive", "Play 11 × 11 Hex with yellow and black Buzzello tiles on one device.", false, [["Connect your edges", "Two players take turns placing tiles. Connect your opposite edges to win. Find more games in the <a href=\"/arcade\">ARES Arcade</a>."]]],
+  ["/buzzhex", "BUZZHEX · Connect the hive", "Play 11 × 11 Hex with yellow and black Buzzello tiles. Connect your edges with a friend or an Easy, Medium, or Hard computer opponent.", false, [["Connect your edges", "Two players take turns placing tiles on one device, or challenge an Easy, Medium, or Hard computer opponent. Connect your opposite edges to win. Find more games in the <a href=\"/arcade\">ARES Arcade</a>."]]],
   ["/arcade", "ARES Arcade", "Play BIOBUZZ Simulator, Waggle Way, BUZZHEX, BUZZLE, BUZZELLO, and Pollinator Pile-Up from ARES 23247.", false, [
     ["Choose your next game", "Drive and test autonomous routines in the <a href=\"/biobuzz/simulator\">BIOBUZZ Simulator</a>, connect the hive in <a href=\"/buzzhex\">BUZZHEX</a>, build words in <a href=\"/buzzle\">BUZZLE</a>, claim the hexagonal board in <a href=\"/buzzello\">BUZZELLO</a>, guide the swarm in Waggle Way, or balance critters in <a href=\"/pollen\">Pollinator Pile-Up</a>."],
     ["Tools for physical play", "Check legal BUZZLE words, browse the two-letter list, and find definitions in <a href=\"/buzzle/word-tools\">BUZZLE Word Tools</a>."],
@@ -53,11 +53,11 @@ export const staticPageMetadata = [
   ["/brand", "Brand & Press Kit", "Official ARES 23247 logo assets, brand palette, typography, and media boilerplate.", false, [
     ["Assets and identity", "Download the official ARES 23247 logo assets and default social card, read the exact palette and typography used across this site, and use the approved boilerplate for press and sponsor materials. <a href=\"/about\">Learn about the team</a> or <a href=\"/sponsors\">become a sponsor</a>."],
   ]],
-  ["/buzzello", "BUZZELLO™", "Play BUZZELLO, ARES 23247's hexagonal strategy game, locally or against the computer.", false, [
-    ["Hexagonal strategy", "Play BUZZELLO on a 61-cell hexagonal board. Challenge another player on the same device or choose from three computer difficulty levels, with keyboard controls, move history, and undo support."],
+  ["/buzzello", "BUZZELLO™", "Play BUZZELLO, a local, private online, or AI-powered six-axis hexagonal strategy game from ARES 23247.", false, [
+    ["Hexagonal strategy", "Play BUZZELLO on a 61-cell hexagonal board. Challenge another player on the same device, host a private online match with friends, or choose from three computer difficulty levels, with keyboard controls, move history, and undo support."],
   ]],
-  ["/buzzle", "BUZZLE™", "Play BUZZLE, ARES 23247's three-axis hexagonal word game.", false, [
-    ["Three-axis word strategy", "Build connected words on a 217-cell hexagonal board. BUZZLE supports two to four local players, letter and word multipliers, blank tiles, exchanges, keyboard controls, and cross-words on all three axes."],
+  ["/buzzle", "BUZZLE™ Hexagonal Word Game", "Play BUZZLE, a three-axis hexagonal word game from ARES 23247.", false, [
+    ["Three-axis word strategy", "Build connected words on a 217-cell hexagonal board. BUZZLE supports two to four local players, private online matches, computer opponents, letter and word multipliers, blank tiles, exchanges, keyboard controls, and cross-words on all three axes."],
   ]],
   ["/buzzle/word-tools", "BUZZLE Word Tools", "Check legal BUZZLE words, browse two-letter words, and look up definitions for physical play.", false, [
     ["Physical play companion", "Use the same accepted word list as BUZZLE to check words and browse the complete two-letter reference. After offline setup, the checker and reference can be reopened without internet. New dictionary definitions need an internet connection. <a href=\"/buzzle\">Play BUZZLE</a>."],
@@ -102,7 +102,7 @@ export const staticPageMetadata = [
   ["/privacy", "Privacy Policy", "Read how ARES 23247 protects visitor, applicant, and team-member information.", false, [
     ["Privacy policy", "How ARES 23247 collects, uses, protects, and deletes information from visitors, joining applicants, and team members — including protections for student data."],
   ]],
-  ["/robotics-west-virginia", "Robotics in West Virginia", "A guide to robotics in West Virginia from ARES 23247 — FIRST programs, finding a team, and starting a new WV robotics team.", false, [
+  ["/robotics-west-virginia", "Robotics in West Virginia: Teams, Programs & How to Start", "A guide to robotics in West Virginia from ARES 23247 — FIRST programs available to West Virginia students, how to find a team near you, and how to start a new robotics team in WV.", false, [
     ["Robotics in West Virginia", "A guide from ARES 23247 to robotics opportunities across the Mountain State: FIRST program levels for every age, how to find a team near you, and how to start a new team in your community. <a href=\"/join\">Join us in Morgantown</a> or <a href=\"/location-morgantown\">learn about our hometown</a>."],
   ]],
   ["/robots", "Our Robots", "Explore competition robots engineered by ARES 23247 for the FIRST® Tech Challenge.", false, [
@@ -123,8 +123,8 @@ export const staticPageMetadata = [
   ["/terms", "Terms of Service", "Read the ARES 23247 website terms of service and acceptable-use policies.", false, [
     ["Terms of service", "The terms governing use of the ARES 23247 website, including acceptable use, content ownership, and contact information."],
   ]],
-  ["/tournaments", "Tournaments", "Follow ARES 23247 competition events, match schedules, and tournament results.", false, [
-    ["Competition events", "Track ARES 23247 at FIRST® Tech Challenge tournaments: event schedules, match results, and scouting data gathered by the team. Event dates also appear on the <a href=\"/calendar\">team calendar</a>."],
+  ["/tournaments", "Tournaments & Competition History", "Official FIRST Tech Challenge competition schedule, match records, and OPR history for ARES 23247.", false, [
+    ["Competition events", "Track ARES 23247 at FIRST® Tech Challenge tournaments: competition schedules, match results, and public OPR history. Event dates also appear on the <a href=\"/calendar\">team calendar</a>."],
   ]],
   ["/videos", "Video Hub", "Watch ARES 23247 match recordings, robot reveals, team highlights, and learning guides.", false, [
     ["Team videos", "Match recordings, robot reveals, season highlights, and technical walkthroughs from ARES 23247. For step-by-step lessons, visit <a href=\"/academy\">ARES Academy</a>."],
@@ -226,8 +226,18 @@ export function renderStaticShell(shell, [route, pageTitle, description, noindex
 export function prerenderStaticRoutes() {
   const shell = readFileSync(join(distDirectory, "index.html"), "utf8");
   mkdirSync(outputDirectory, { recursive: true });
+  let homeHtml = "";
   for (const metadata of staticPageMetadata) {
-    writeFileSync(join(outputDirectory, outputName(metadata[0])), renderStaticShell(shell, metadata), "utf8");
+    const rendered = renderStaticShell(shell, metadata);
+    writeFileSync(join(outputDirectory, outputName(metadata[0])), rendered, "utf8");
+    if (metadata[0] === "/") {
+      homeHtml = rendered;
+    }
+  }
+  if (homeHtml) {
+    // Firebase Hosting serves static dist/index.html for "/" before rewrites, so
+    // mirror the enriched homepage shell directly into dist/index.html.
+    writeFileSync(join(distDirectory, "index.html"), homeHtml, "utf8");
   }
   writeFileSync(
     join(distDirectory, "404.html"),

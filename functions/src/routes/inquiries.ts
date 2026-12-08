@@ -6,6 +6,7 @@ import { sendZulipAlert } from "../lib/zulip";
 import { ensureAdmin, type AuthenticatedRequest } from "../middleware/auth";
 import { asyncHandler, maskEmail, maskName } from "../lib/utils";
 import { ApiError } from "../middleware/errorHandler";
+import { distributedAnonymousQuota } from "../middleware/distributedQuota";
 import { logger } from "../lib/logger";
 import crypto from "crypto";
 import { z } from "zod";
@@ -70,8 +71,14 @@ async function decryptMetadata(value: unknown, secret: string): Promise<Record<s
     : {};
 }
 
+const inquiryDistributedQuota = distributedAnonymousQuota({
+  scope: "public-inquiry",
+  limit: 5,
+  windowMs: 60 * 60 * 1000,
+});
+
 // POST /api/inquiries
-router.post("/", inquiryLimiter, validate(createInquirySchema), asyncHandler(async (req, res) => {
+router.post("/", inquiryLimiter, inquiryDistributedQuota, validate(createInquirySchema), asyncHandler(async (req, res) => {
   const { type, name, email, metadata } = req.body;
 
   // App Check uses reCAPTCHA Enterprise and is enforced at the middleware
@@ -422,6 +429,7 @@ router.post("/:id/approve-account", ensureAdmin, asyncHandler(async (req, res) =
     showEmail: false,
     showPhone: false,
     showOnAbout: false,
+    ...(wasArchived ? { isDeleted: 0, archivedAt: null } : {}),
   }, { merge: true });
 
   // 3. Mark inquiry as resolved

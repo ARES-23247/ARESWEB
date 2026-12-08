@@ -25,13 +25,19 @@ export async function linkAuthorizedUserByEmail({ uid, email, emailVerified }: L
     .where("email", "==", normalizedEmail)
     .limit(5)
     .get();
-  const orphans = snapshot.docs.filter((doc) => doc.id !== uid);
-  if (orphans.length === 0) return false;
+  // Preserve archived accounts untouched (matching profileSync.ts) — only re-key
+  // active pre-authorization documents to the signed-in UID.
+  const activeOrphans = snapshot.docs.filter((doc) => {
+    if (doc.id === uid) return false;
+    const data = doc.data();
+    return data.isDeleted !== 1 && data.isDeleted !== true;
+  });
+  if (activeOrphans.length === 0) return false;
 
   const batch = adminDb.batch();
   const targetRef = adminDb.collection("authorized_users").doc(uid);
   const userProfilesCollection = adminDb.collection("user_profiles");
-  for (const doc of orphans) {
+  for (const doc of activeOrphans) {
     const data = doc.data();
     batch.delete(doc.ref);
     const orphanProfileRef = userProfilesCollection?.doc?.(doc.id);
@@ -39,28 +45,23 @@ export async function linkAuthorizedUserByEmail({ uid, email, emailVerified }: L
       orphanProfileRef && typeof orphanProfileRef.get === "function"
         ? await orphanProfileRef.get()
         : null;
-    // An archived pre-authorization is dropped, not inherited.
-    if (data.isDeleted !== 1 && data.isDeleted !== true) {
-      batch.set(targetRef, {
-        ...data,
-        email: normalizedEmail,
-        linkedAt: new Date().toISOString(),
-      }, { merge: true });
-      if (orphanProfileSnap?.exists) {
-        const profileData = orphanProfileSnap.data();
-        const targetProfileRef = userProfilesCollection.doc(uid);
-        if (profileData) {
-          batch.set(targetProfileRef, profileData, { merge: true });
-        }
-        batch.delete(orphanProfileRef);
+    batch.set(targetRef, {
+      ...data,
+      email: normalizedEmail,
+      linkedAt: new Date().toISOString(),
+    }, { merge: true });
+    if (orphanProfileSnap?.exists) {
+      const profileData = orphanProfileSnap.data();
+      const targetProfileRef = userProfilesCollection.doc(uid);
+      if (profileData) {
+        batch.set(targetProfileRef, profileData, { merge: true });
       }
-    } else if (orphanProfileSnap?.exists) {
       batch.delete(orphanProfileRef);
     }
   }
   await batch.commit();
   logger.info("auth-link", "Linked a pre-authorized account to the signed-in identity", {
-    linkedDocs: orphans.length,
+    linkedDocs: activeOrphans.length,
   });
   return true;
 }

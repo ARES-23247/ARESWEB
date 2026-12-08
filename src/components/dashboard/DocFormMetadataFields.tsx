@@ -1,4 +1,3 @@
-import React from "react";
 import { AlertCircle } from "lucide-react";
 
 interface DocFormMetadataFieldsProps {
@@ -138,20 +137,25 @@ export default function DocFormMetadataFields({
             </label>
             <select
               id="formStatus"
-              value={formStatus}
+              value={
+                formStatus === "published"
+                  ? "published"
+                  : formStatus === "draft"
+                    ? "draft"
+                    : "pending_approval"
+              }
               onChange={(e) => setFormStatus(e.target.value)}
-              className="w-full bg-black/60 border border-white/10 text-white text-xs font-bold uppercase rounded px-3 py-2.5 focus:outline-none focus:border-ares-red cursor-pointer appearance-none focus:ring-2 focus:ring-ares-cyan disabled:opacity-60 disabled:cursor-not-allowed"
-              disabled={isStudent}
+              className="w-full bg-black/60 border border-white/10 text-white text-xs font-bold uppercase rounded px-3 py-2.5 focus:outline-none focus:border-ares-red cursor-not-allowed appearance-none focus:ring-2 focus:ring-ares-cyan disabled:opacity-75"
+              disabled
             >
-              <option value="draft">🟡 Draft (Hidden)</option>
-              {!isStudent && <option value="published">🟢 Published (Live)</option>}
+              <option value="draft">🟡 Pending Review on Save</option>
+              <option value="pending_approval">🟡 Pending Approval Review</option>
+              <option value="published">🟡 Pending Review (Live Copy Kept)</option>
             </select>
-            {isStudent && (
-              <div className="mt-1 text-[10px] text-ares-gold flex items-center gap-1">
-                <AlertCircle size={10} />
-                <span>Coaches/mentors must review before publishing.</span>
-              </div>
-            )}
+            <div className="mt-1 text-[10px] text-ares-gold flex items-center gap-1">
+              <AlertCircle size={10} aria-hidden="true" />
+              <span>Saves queue for review before publishing live.</span>
+            </div>
           </div>
         </div>
       )}

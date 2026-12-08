@@ -519,4 +519,80 @@ describe("useDocumentSync", () => {
       { merge: true },
     );
   });
+
+  it("never writes user.displayName, user.photoURL, or raw UID DiceBear URLs into revision documents", async () => {
+    subscribeWith({
+      docs: [],
+      empty: true,
+      size: 0,
+      metadata: { fromCache: false },
+    });
+    const transactionSet = vi.fn();
+    firestoreMocks.runTransaction.mockImplementation(
+      async (
+        _db: unknown,
+        callback: (transaction: {
+          get: () => Promise<{ exists: () => boolean; data: () => Record<string, unknown> }>;
+          set: typeof transactionSet;
+        }) => Promise<void>,
+      ) =>
+        callback({
+          get: async () => ({ exists: () => false, data: () => ({}) }),
+          set: transactionSet,
+        }),
+    );
+
+    const { result } = renderHook(() => useDocumentSync("posts", () => true));
+    await act(() =>
+      result.current.saveDoc("privacy-post", payload, "", "", { isCreate: true }),
+    );
+
+    const revisionCall = transactionSet.mock.calls.find(
+      ([, data]) => data && typeof data === "object" && "editedBy" in (data as Record<string, unknown>),
+    );
+    expect(revisionCall).toBeDefined();
+    const revisionPayload = revisionCall?.[1] as Record<string, unknown>;
+    expect(revisionPayload.editedByName).toBe("ARES Member");
+    expect(revisionPayload.editedByName).not.toBe("Member");
+    expect(revisionPayload.editedByAvatar).toBe("");
+    expect(JSON.stringify(revisionPayload)).not.toContain("dicebear");
+  });
+
+  it("ignores stale out-of-order fetchRevisions responses", async () => {
+    subscribeWith({
+      docs: [],
+      empty: true,
+      size: 0,
+      metadata: { fromCache: false },
+    });
+    let resolveFirst!: (snap: { docs: Array<{ id: string; data: () => Record<string, unknown> }> }) => void;
+    let resolveSecond!: (snap: { docs: Array<{ id: string; data: () => Record<string, unknown> }> }) => void;
+    firestoreMocks.getDocs
+      .mockReturnValueOnce(new Promise((res) => { resolveFirst = res; }))
+      .mockReturnValueOnce(new Promise((res) => { resolveSecond = res; }));
+
+    const { result } = renderHook(() => useDocumentSync("posts", () => true));
+    let firstPromise!: Promise<void>;
+    let secondPromise!: Promise<void>;
+    act(() => {
+      firstPromise = result.current.fetchRevisions("slug-old");
+      secondPromise = result.current.fetchRevisions("slug-new");
+    });
+
+    await act(async () => {
+      resolveSecond({
+        docs: [{ id: "rev-new", data: () => ({ ...payload, title: "New Slug Rev", timestamp: "2026-11-02" }) }],
+      });
+      await secondPromise;
+    });
+    expect(result.current.revisions.map((r) => r.id)).toEqual(["rev-new"]);
+
+    await act(async () => {
+      resolveFirst({
+        docs: [{ id: "rev-old", data: () => ({ ...payload, title: "Old Slug Rev", timestamp: "2026-11-01" }) }],
+      });
+      await firstPromise;
+    });
+    expect(result.current.revisions.map((r) => r.id)).toEqual(["rev-new"]);
+  });
 });

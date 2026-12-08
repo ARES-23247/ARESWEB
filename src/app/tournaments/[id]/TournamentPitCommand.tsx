@@ -15,10 +15,13 @@ import {
   enqueueTournamentMutation,
   flushTournamentOutbox,
   generateOutboxId,
+  isAuthExpiredOutboxError,
+  isConflictOutboxError,
   isPermanentOutboxError,
   listTournamentOutbox,
   PIT_OUTBOX_CHANGED_EVENT,
   PitOutboxQuotaError,
+  type PitStateOutboxPayload,
 } from "@/lib/pitModeOutbox";
 import { submitPitScouting, submitStandScouting } from "@/lib/tournamentApi";
 import { useFocusTrap } from "@/lib/useFocusTrap";
@@ -69,9 +72,8 @@ interface TournamentPitCommandProps {
   userUid?: string | null;
   matches: TournamentMatch[];
   pitState: TournamentPitState | undefined;
-  onSavePitState: (
-    next: Pick<TournamentPitState, "checklists" | "batteries" | "triageItems">,
-  ) => Promise<unknown>;
+  onRefreshPitState?: () => void;
+  onSavePitState: (next: PitStateOutboxPayload) => Promise<unknown>;
 }
 
 export function TournamentPitCommand({
@@ -79,6 +81,7 @@ export function TournamentPitCommand({
   userUid,
   matches,
   pitState,
+  onRefreshPitState,
   onSavePitState,
 }: TournamentPitCommandProps) {
   const nextMatch = useMemo(
@@ -133,19 +136,34 @@ export function TournamentPitCommand({
         userUid,
       );
       setHasPendingPitSync(result.remaining.some((m) => m.kind === "pit_state"));
+      const pitRejections = result.rejected.filter(
+        (entry) => entry.item.kind === "pit_state",
+      );
       if (result.authExpired) {
         setPitSyncNotice(
           "Your sign-in session expired. Sign in again and retry sync to upload queued Pit changes.",
         );
-      } else if (result.rejected.length > 0) {
-        setPitSyncNotice(`Pit change rejected by server: ${result.rejected[0].message}`);
+      } else if (pitRejections.some((entry) => entry.status === 409)) {
+        if (pitState) {
+          setChecklists(pitState.checklists);
+          setBatteries(pitState.batteries);
+          setTriageItems(pitState.triageItems);
+        }
+        onRefreshPitState?.();
+        setPitSyncNotice(
+          "Queued Pit changes conflicted with a newer update from another teammate. Reloaded the latest server state — please review and re-apply if still needed.",
+        );
+      } else if (pitRejections.length > 0) {
+        setPitSyncNotice(
+          `Pit change rejected by server: ${pitRejections[0]!.message}`,
+        );
       } else if (result.flushed > 0) {
         setPitSyncNotice(null);
       }
     } finally {
       setIsSyncingPit(false);
     }
-  }, [onSavePitState, tournament.id, userUid]);
+  }, [onRefreshPitState, onSavePitState, pitState, tournament.id, userUid]);
 
   useEffect(() => {
     const refreshFromOutbox = () => {
@@ -226,10 +244,11 @@ export function TournamentPitCommand({
     setChecklists(nextChecklists);
     setBatteries(nextBatteries);
     setTriageItems(nextTriage);
-    const payload = {
+    const payload: PitStateOutboxPayload = {
       checklists: nextChecklists,
       batteries: nextBatteries,
       triageItems: nextTriage,
+      expectedUpdatedAt: pitState?.updatedAt ?? null,
     };
     try {
       await onSavePitState(payload);
@@ -241,12 +260,31 @@ export function TournamentPitCommand({
       setHasPendingPitSync(false);
       setPitSyncNotice(null);
     } catch (err) {
+      if (isConflictOutboxError(err)) {
+        clearSupersededOutboxMutations(
+          tournament.id,
+          (m) => m.kind === "pit_state",
+          userUid,
+        );
+        setHasPendingPitSync(false);
+        if (pitState) {
+          setChecklists(pitState.checklists);
+          setBatteries(pitState.batteries);
+          setTriageItems(pitState.triageItems);
+        }
+        onRefreshPitState?.();
+        setPitSyncNotice(
+          "Pit state was updated by another teammate. Reloaded the latest server state — please review and re-apply your change if still needed.",
+        );
+        return;
+      }
       if (isPermanentOutboxError(err)) {
         setPitSyncNotice(
           `Pit update not saved: ${err instanceof Error ? err.message : "Server rejected change."}`,
         );
         return;
       }
+      const authExpired = isAuthExpiredOutboxError(err);
       try {
         const nextQueue = enqueueTournamentMutation(
           {
@@ -258,7 +296,9 @@ export function TournamentPitCommand({
         );
         setHasPendingPitSync(nextQueue.some((m) => m.kind === "pit_state"));
         setPitSyncNotice(
-          "Venue network unreachable — Pit changes queued offline for automatic sync.",
+          authExpired
+            ? "Your sign-in session expired. Pit changes were queued offline — sign in again to sync."
+            : "Venue network unreachable — Pit changes queued offline for automatic sync.",
         );
       } catch (queueErr) {
         setPitSyncNotice(
@@ -718,6 +758,7 @@ export function TournamentPitCommand({
           role="dialog"
           aria-modal="true"
           aria-label="Pit Command Kiosk Display"
+          data-focus-trap-root
           tabIndex={-1}
           ref={kioskRef}
           className="fixed inset-0 z-[120] bg-obsidian text-marble p-6 md:p-10 overflow-y-auto flex flex-col justify-between"

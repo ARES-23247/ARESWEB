@@ -1,5 +1,5 @@
 import { logger } from "@/utils/logger";
-import React, { useState } from "react";
+import { useState } from "react";
 import { Sparkles } from "lucide-react";
 import { authenticatedFetch } from "@/lib/api";
 

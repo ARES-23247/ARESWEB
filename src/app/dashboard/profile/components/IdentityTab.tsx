@@ -1,4 +1,3 @@
-import React from "react";
 import { Sparkles, Info } from "lucide-react";
 
 interface IdentityTabProps {

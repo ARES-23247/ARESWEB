@@ -46,11 +46,35 @@ describe("financeCsv export", () => {
     expect(lines[2]).toBe('"2026-08-05","Expense","Hardware","rev robotics control hub","-320.50","2026"');
   });
 
-  it("guards against formula injection attacks", () => {
-    const csv = buildFinanceCsv(sampleTransactions);
+  it("guards against formula injection attacks including leading tabs and newlines while keeping negative numbers unquoted", () => {
+    const csv = buildFinanceCsv([
+      ...sampleTransactions,
+      {
+        id: "tx-4",
+        date: "2026-08-11",
+        type: "expense",
+        category: "\tHardware",
+        description: "\n=HYPERLINK(\"https://evil.example\")",
+        amount: 12.5,
+        seasonId: 2026,
+      },
+      {
+        id: "tx-5",
+        date: "2026-08-12",
+        type: "expense",
+        category: "Misc",
+        description: "\r+1+1",
+        amount: 5,
+        seasonId: 2026,
+      },
+    ]);
     const lines = csv.split("\r\n");
-    // '=SUM(A1:A10) is prefixed with single quote
+    // '=SUM(A1:A10) is prefixed with single quote; negative currency stays numeric
     expect(lines[3]).toBe('"2026-08-10","Expense","Tools","\'=SUM(A1:A10)","-45.00","General"');
+    expect(lines[4]).toContain(`"'\tHardware"`);
+    expect(lines[4]).toContain(`"'\n=HYPERLINK(""https://evil.example"")"`);
+    expect(lines[4]).toContain(`"-12.50"`);
+    expect(lines[5]).toContain(`"'\n+1+1"`);
   });
 
   it("generates a valid data URL with UTF-8 BOM", () => {

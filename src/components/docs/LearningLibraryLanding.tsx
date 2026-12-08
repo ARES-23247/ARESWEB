@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { ArrowRight, BookOpen, Check, Clock, Route, Search } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import type { PublicDocument } from "@/lib/publicContentApi";
@@ -23,6 +23,7 @@ import {
 interface LearningLibraryLandingProps {
   documents: PublicDocument[];
   library: "academy" | "areslib";
+  banner?: ReactNode;
   progress?: {
     completedSlugs: ReadonlySet<string>;
     storageAvailable: boolean;
@@ -32,7 +33,7 @@ interface LearningLibraryLandingProps {
 
 const FILTER_QUERY_KEYS = ["search", "subject", "level", "type", "path", "platform", "topic", "duration", "progress"] as const;
 
-export default function LearningLibraryLanding({ documents, library, progress }: LearningLibraryLandingProps) {
+export default function LearningLibraryLanding({ documents, library, banner, progress }: LearningLibraryLandingProps) {
   const location = useLocation();
   const navigate = useNavigate();
   const [confirmingReset, setConfirmingReset] = useState(false);
@@ -114,6 +115,8 @@ export default function LearningLibraryLanding({ documents, library, progress }:
             : "Find technical explanations and references for released ARES software. Version and source-review details appear on each document when available."}
         </p>
       </header>
+
+      {banner && <div className="mt-8">{banner}</div>}
 
       {availablePaths.length > 0 && (
         <section aria-labelledby="learning-paths-heading" className="mt-10">
@@ -229,9 +232,9 @@ export default function LearningLibraryLanding({ documents, library, progress }:
             <label htmlFor="learning-library-search" className="mb-2 block text-xs font-bold uppercase tracking-wider text-marble/70">Search titles and topics</label>
             <span className="flex items-center gap-3 border border-white/15 bg-obsidian px-3 focus-within:ring-2 focus-within:ring-ares-cyan">
               <Search aria-hidden="true" size={17} className="text-marble/55" />
-              <input id="learning-library-search" value={filters.search} onChange={(event) => setFilter("search", event.target.value.slice(0, 120))} className="min-h-11 w-full bg-transparent text-sm text-white outline-none placeholder:text-marble/45" placeholder="Try geometry, controls, or climbing" />
+              <input id="learning-library-search" value={filters.search} onChange={(event) => setFilter("search", event.target.value.slice(0, 120))} className="min-h-11 w-full bg-transparent text-sm text-white outline-none placeholder:text-marble/60" placeholder="Try geometry, controls, or climbing" />
             </span>
-            <span className="mt-1 block text-xs text-marble/50">Search also checks lesson objectives and prerequisites.</span>
+            <span className="mt-1 block text-xs text-marble/65">Search also checks lesson objectives and prerequisites.</span>
           </div>
           <FilterSelect label="Subject" value={filters.subject} onChange={(value) => setFilter("subject", value as LearningFilters["subject"])} options={LEARNING_SUBJECTS} />
           <FilterSelect label="Level" value={filters.level} onChange={(value) => setFilter("level", value as LearningFilters["level"])} options={LEARNING_LEVELS} />

@@ -34,10 +34,10 @@ export default function EventGallery({
     <div className="space-y-6 pt-6 border-t border-white/5">
       <header className="flex justify-between items-center">
         <div>
-          <h3 className="text-xl font-black text-white uppercase tracking-tight font-heading">
+          <h2 className="text-xl font-black text-white uppercase tracking-tight font-heading">
             {occurrenceDate ? "Session Gallery" : "Event Gallery"}
-          </h3>
-          <p className="text-[10px] text-marble/50 uppercase font-bold mt-0.5">
+          </h2>
+          <p className="text-[10px] text-marble/65 uppercase font-bold mt-0.5">
             {occurrenceDate ? "Photos from this session and the full series" : "Media captured from this event"}
           </p>
         </div>

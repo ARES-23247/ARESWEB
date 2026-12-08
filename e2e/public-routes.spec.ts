@@ -344,3 +344,95 @@ test("bronze hover CTA maintains dark foreground contrast on hover", async ({
       backgroundColor: "rgb(205, 127, 50)",
     });
 });
+
+test("FA-04/FA-18/FA-24: clipped-button hover preserves contrast, public headings are ordered, waggle-way h1 has accessible name, and print sheet clears top offset", async ({
+  page,
+  browserName,
+}) => {
+  await page.goto("/", { waitUntil: "networkidle" });
+
+  // FA-04: verify unlayered .clipped-button:hover rule exists and does not turn white-on-white
+  const hasUnlayeredClippedHover = await page.evaluate(() => {
+    const sheets = Array.from(document.styleSheets);
+    const hasRule = (rules: CSSRuleList): boolean =>
+      Array.from(rules).some((rule) => {
+        if (rule instanceof CSSStyleRule) {
+          return (
+            rule.selectorText.includes(".clipped-button:hover") &&
+            (rule.style.background.length > 0 ||
+              rule.style.backgroundColor.length > 0)
+          );
+        }
+        if ("cssRules" in rule && rule.cssRules) {
+          return hasRule(rule.cssRules as CSSRuleList);
+        }
+        return false;
+      });
+    return sheets.some((sheet) => {
+      try {
+        return hasRule(sheet.cssRules);
+      } catch {
+        return false;
+      }
+    });
+  });
+  expect(hasUnlayeredClippedHover).toBe(true);
+
+  const supportsHover = await page.evaluate(
+    () => window.matchMedia("(hover: hover)").matches,
+  );
+  if (supportsHover && browserName !== "webkit") {
+    const plainClippedCta = page
+      .locator('.clipped-button:not([class*="hover:bg-"])')
+      .first();
+    if (await plainClippedCta.count()) {
+      await plainClippedCta.hover();
+      const colors = await plainClippedCta.evaluate((el) => {
+        const s = window.getComputedStyle(el);
+        return { bg: s.backgroundColor, fg: s.color };
+      });
+      expect(colors.bg).not.toBe("rgb(255, 255, 255)");
+    }
+  }
+
+  // FA-18: heading hierarchy across core public routes
+  for (const route of ["/", "/academy", "/sponsors", "/calendar"]) {
+    await page.goto(route, { waitUntil: "networkidle" });
+    const levels = await page.evaluate(() => {
+      const main = document.querySelector("main") ?? document.body;
+      return Array.from(main.querySelectorAll("h1, h2, h3, h4, h5, h6"))
+        .filter((el) => {
+          const style = window.getComputedStyle(el);
+          return style.display !== "none" && style.visibility !== "hidden";
+        })
+        .map((el) => Number(el.tagName.slice(1)));
+    });
+    expect(levels.length, `${route} should render at least one heading`).toBeGreaterThan(0);
+    expect(levels[0], `${route} first heading in <main> must be h1`).toBe(1);
+    for (let i = 1; i < levels.length; i += 1) {
+      expect(
+        levels[i]!,
+        `${route} heading jump at index ${i} (${levels[i - 1]} -> ${levels[i]})`,
+      ).toBeLessThanOrEqual(levels[i - 1]! + 1);
+    }
+  }
+
+  // FA-24: /sponsors print-media emulation clears navbar top padding on .ares-print-sheet
+  await page.goto("/sponsors", { waitUntil: "networkidle" });
+  await page
+    .getByRole("button", { name: /Printable Team & Sponsor Fact Sheet/i })
+    .click();
+  await page.emulateMedia({ media: "print" });
+  const printSheet = page.locator(".ares-print-sheet").first();
+  await expect(printSheet).toBeVisible();
+  const printBox = await printSheet.boundingBox();
+  expect(printBox).not.toBeNull();
+  expect(printBox!.y).toBeLessThanOrEqual(48);
+  await page.emulateMedia({ media: "screen" });
+
+  // FA-24: /waggle-way H1 exposes accessible name "Waggle Way"
+  await page.goto("/waggle-way", { waitUntil: "domcontentloaded" });
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Waggle Way" }),
+  ).toBeVisible();
+});

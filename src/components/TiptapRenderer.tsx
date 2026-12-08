@@ -1,4 +1,4 @@
-import React, { ReactNode, Suspense } from "react";
+import { ReactNode, Suspense } from "react";
 import { Info, AlertTriangle, Lightbulb } from "lucide-react";
 import { safeContentImageUrl, safeContentLinkUrl } from "@/lib/contentUrls";
 import AuthenticatedImage from "@/components/media/AuthenticatedImage";
@@ -200,8 +200,8 @@ export default function TiptapRenderer({ node }: { node: ASTNode }) {
       return (
         <div className="w-full my-8">
           <Suspense fallback={
-            <div className="h-64 bg-black/40 border border-white/10 rounded-lg flex flex-col items-center justify-center text-marble/60 animate-pulse">
-              <div className="w-8 h-8 border-4 border-white/10 border-t-ares-cyan rounded-full animate-spin mb-3"></div>
+            <div role="status" aria-live="polite" className="h-64 bg-black/40 border border-white/10 rounded-lg flex flex-col items-center justify-center text-marble/60 animate-pulse">
+              <div aria-hidden="true" className="w-8 h-8 border-4 border-white/10 border-t-ares-cyan rounded-full animate-spin mb-3"></div>
               <p className="text-[10px] uppercase font-black tracking-widest text-ares-cyan">Loading Simulator...</p>
             </div>
           }>

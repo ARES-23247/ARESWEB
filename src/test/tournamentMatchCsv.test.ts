@@ -45,19 +45,25 @@ describe("tournament match CSV", () => {
     expect(csv).toContain('"Driver said ""retry""\nCheck intake"');
   });
 
-  it("neutralizes spreadsheet formulas in user-controlled cells", () => {
+  it("neutralizes spreadsheet formulas in user-controlled cells including leading tabs and newlines", () => {
     const csv = buildTournamentMatchCsv([
       match({
         matchNumber: "=HYPERLINK(\"https://example.test\")",
         partner: " +SUM(1,1)",
-        opponents: ["@IMPORTDATA(example.test)"],
+        opponents: ["@IMPORTDATA(example.test)", "\tfoo"],
+        notes: "\n=1+1",
+      }),
+      match({
+        matchNumber: "\r+2+2",
         notes: "-2+3",
       }),
     ]);
 
     expect(csv).toContain('"\'=HYPERLINK(""https://example.test"")"');
     expect(csv).toContain('"\' +SUM(1,1)"');
-    expect(csv).toContain('"\'@IMPORTDATA(example.test)"');
+    expect(csv).toContain('"\'@IMPORTDATA(example.test), \tfoo"');
+    expect(csv).toContain('"\'\n=1+1"');
+    expect(csv).toContain('"\'\n+2+2"');
     expect(csv).toContain('"\'-2+3"');
   });
 

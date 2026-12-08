@@ -116,11 +116,12 @@ export function CommandPalette({ isSignedIn, userRole }: CommandPaletteProps) {
     };
   }, [isOpen]);
 
+  const isAcademyOrDocs =
+    location.pathname.startsWith("/academy") || location.pathname.startsWith("/docs");
+
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
-        const isAcademyOrDocs =
-          location.pathname.startsWith("/academy") || location.pathname.startsWith("/docs");
         if (isAcademyOrDocs && !event.shiftKey) {
           return;
         }
@@ -130,7 +131,7 @@ export function CommandPalette({ isSignedIn, userRole }: CommandPaletteProps) {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [location.pathname]);
+  }, [isAcademyOrDocs]);
 
   const allItems = useMemo(() => {
     const items = [...PUBLIC_COMMAND_ITEMS];
@@ -183,19 +184,20 @@ export function CommandPalette({ isSignedIn, userRole }: CommandPaletteProps) {
         type="button"
         onClick={() => setIsOpen(true)}
         aria-label="Open quick jump search"
-        aria-keyshortcuts="Control+K Meta+K"
+        aria-keyshortcuts={isAcademyOrDocs ? "Control+Shift+K Meta+Shift+K" : "Control+K Meta+K"}
         className="flex h-9 items-center gap-2 rounded border border-white/15 bg-white/5 px-2.5 text-xs font-bold text-marble/85 transition-colors hover:border-ares-gold/50 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ares-cyan"
       >
         <Search size={14} className="text-ares-gold" aria-hidden="true" />
         <span className="hidden 2xl:inline text-[11px] uppercase tracking-wider">Quick Jump</span>
         <kbd className="hidden sm:inline-block rounded border border-white/15 bg-black/50 px-1.5 py-0.5 font-mono text-[10px] text-marble/65">
-          Ctrl K
+          {isAcademyOrDocs ? "Ctrl Shift K" : "Ctrl K"}
         </kbd>
       </button>
 
       {isOpen &&
         createPortal(
           <div
+            data-focus-trap-root
             onClick={closePalette}
             className="fixed inset-0 z-[120] flex items-start justify-center bg-black/80 px-4 pt-20 pb-8 backdrop-blur-sm"
           >

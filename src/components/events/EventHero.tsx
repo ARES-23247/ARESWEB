@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { Calendar as CalendarIcon, Pencil } from "lucide-react";
 import { GreekMeander } from "@/components/GreekMeander";
@@ -36,21 +36,22 @@ export default function EventHero({
   }, [event, locations]);
 
   return (
-    <section className="relative w-full h-[45vh] min-h-[350px] flex items-center overflow-hidden bg-obsidian border-b-4 border-ares-bronze">
+    <section className="relative w-full min-h-[350px] flex items-center bg-obsidian border-b-4 border-ares-bronze pt-24 pb-12">
+      <div className="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
+        {event.coverImage ? (
+          <AuthenticatedImage
+            src={event.coverImage}
+            alt=""
+            className="absolute inset-0 w-full h-full object-cover opacity-60 mix-blend-luminosity"
+          />
+        ) : (
+          <div className="absolute inset-0 bg-gradient-to-br from-ares-red/15 via-transparent to-ares-gold/15 opacity-40" />
+        )}
+        <div className="absolute inset-0 bg-gradient-to-t from-obsidian via-obsidian/60 to-transparent" />
+      </div>
       <GreekMeander variant="thick" opacity="opacity-50" className="absolute bottom-[-1px] left-0 z-10" />
       
-      {event.coverImage ? (
-        <AuthenticatedImage
-          src={event.coverImage}
-          alt={event.title}
-          className="absolute inset-0 w-full h-full object-cover opacity-60 mix-blend-luminosity"
-        />
-      ) : (
-        <div className="absolute inset-0 bg-gradient-to-br from-ares-red/15 via-transparent to-ares-gold/15 opacity-40" />
-      )}
-      <div className="absolute inset-0 bg-gradient-to-t from-obsidian via-obsidian/60 to-transparent"></div>
-      
-      <div className="relative z-10 max-w-5xl mx-auto px-6 w-full mt-16">
+      <div className="relative z-10 max-w-5xl mx-auto px-6 w-full">
         <Link
           to="/calendar"
           className="text-ares-gold hover:text-white uppercase tracking-widest text-[10px] font-black transition-all flex items-center gap-2 mb-6 w-fit"

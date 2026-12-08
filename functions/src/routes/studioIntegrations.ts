@@ -41,7 +41,13 @@ const evidenceSchema = z.object({
   referenceId: z.string().trim().min(1).max(300),
   sha256: z.string().regex(DIGEST_PATTERN).optional(),
   label: z.string().trim().min(1).max(300).optional(),
-  uri: z.string().trim().url().max(4_096).optional(),
+  uri: z.string().trim().url().max(4_096).refine((value) => {
+    try {
+      return new URL(value).protocol === "https:";
+    } catch {
+      return false;
+    }
+  }, "Evidence URI must use https://").optional(),
 }).strict();
 
 const aiProvenanceSchema = z.object({

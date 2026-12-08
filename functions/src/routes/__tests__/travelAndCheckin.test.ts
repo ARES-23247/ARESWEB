@@ -337,15 +337,19 @@ describe("Phase 2 — Coach Travel/Safety Readiness & Fast Practice Attendance",
     expect(adaRow).toMatchObject({
       nickname: "Ada",
       tshirtSize: "m",
+      hasDietaryRestrictions: true,
       hasEmergencyContact: true,
       firstConsentVerified: false,
     });
+    expect(adaRow).not.toHaveProperty("dietaryRestrictions");
     expect(alanRow).toMatchObject({
       nickname: "Alan",
       tshirtSize: "l",
+      hasDietaryRestrictions: false,
       hasEmergencyContact: false,
       firstConsentVerified: false,
     });
+    expect(alanRow).not.toHaveProperty("dietaryRestrictions");
     expect(summaryPayload.tshirtCounts.m).toBe(1);
     expect(summaryPayload.tshirtCounts.l).toBe(1);
     expect(summaryPayload.dietaryCounts.Vegetarian).toBe(1);

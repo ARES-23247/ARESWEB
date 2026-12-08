@@ -29,6 +29,7 @@ export interface UploadState {
 interface PhotoLibraryPanelProps {
   canContribute: boolean;
   canManage: boolean;
+  canPublishPublicPhotos?: boolean;
   albums: ManagedAlbum[];
   uploads: UploadState[];
   uploadAlbum: string;
@@ -58,6 +59,7 @@ interface PhotoLibraryPanelProps {
 export default function PhotoLibraryPanel({
   canContribute,
   canManage,
+  canPublishPublicPhotos = canManage,
   albums,
   uploads,
   uploadAlbum,
@@ -84,7 +86,7 @@ export default function PhotoLibraryPanel({
   onLoadMore,
 }: PhotoLibraryPanelProps) {
   const activeAlbums = albums.filter((album) => !album.isArchived);
-  const uploadableAlbums = activeAlbums.filter((album) => canManage || !album.isPublic);
+  const uploadableAlbums = activeAlbums.filter((album) => canPublishPublicPhotos || !album.isPublic);
   const publicAlbumIds = new Set(albums.filter((album) => album.isPublic).map((album) => album.id));
 
   return (
@@ -295,7 +297,7 @@ export default function PhotoLibraryPanel({
                 <div className="flex justify-end gap-2 border-t border-white/10 pt-3">
                   {canContribute &&
                     !photo.isArchived &&
-                    (canManage || !photo.albumId || !publicAlbumIds.has(photo.albumId)) && (
+                    (canPublishPublicPhotos || !photo.albumId || !publicAlbumIds.has(photo.albumId)) && (
                     <button
                       type="button"
                       onClick={() => onOpenPhoto(photo)}

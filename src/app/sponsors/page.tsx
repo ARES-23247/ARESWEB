@@ -267,7 +267,8 @@ export default function SponsorsPage() {
             <button
               type="button"
               onClick={() => {
-                document.getElementById("sponsor-form-section")?.scrollIntoView?.({ behavior: "smooth" });
+                const prefersReducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
+                document.getElementById("sponsor-form-section")?.scrollIntoView?.({ behavior: prefersReducedMotion ? "auto" : "smooth" });
               }}
               className="clipped-button bg-ares-red hover:bg-ares-bronze text-white text-xs font-black uppercase tracking-wider py-2.5 px-6 transition-all cursor-pointer shadow-lg active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ares-cyan"
             >
@@ -437,7 +438,8 @@ export default function SponsorsPage() {
                     type="button"
                     onClick={() => {
                       setLevel(item.formLevel);
-                      document.getElementById("sponsor-form-section")?.scrollIntoView?.({ behavior: "smooth" });
+                      const prefersReducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
+                      document.getElementById("sponsor-form-section")?.scrollIntoView?.({ behavior: prefersReducedMotion ? "auto" : "smooth" });
                     }}
                     className="w-full py-2 px-3 bg-white/5 hover:bg-ares-red border border-white/10 hover:border-ares-red text-white text-[10px] font-black uppercase tracking-widest ares-cut-sm transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ares-cyan"
                   >
@@ -500,7 +502,7 @@ export default function SponsorsPage() {
                     value={name} 
                     onChange={e => setName(e.target.value)} 
                     required 
-                    className="w-full bg-obsidian border border-white/10 ares-cut-sm px-4 py-3 text-xs text-white placeholder-marble/30 focus:outline-none focus:border-ares-red focus:ring-2 focus:ring-ares-red transition-all shadow-inner" 
+                    className="w-full bg-obsidian border border-white/10 ares-cut-sm px-4 py-3 text-xs text-white placeholder-marble/60 focus:outline-none focus:border-ares-red focus:ring-2 focus:ring-ares-red transition-all shadow-inner" 
                     placeholder="Your organization"
                   />
                 </div>
@@ -513,7 +515,7 @@ export default function SponsorsPage() {
                       value={email} 
                       onChange={e => setEmail(e.target.value)} 
                       required 
-                      className="w-full bg-obsidian border border-white/10 ares-cut-sm px-4 py-3 text-xs text-white placeholder-marble/30 focus:outline-none focus:border-ares-red focus:ring-2 focus:ring-ares-red transition-all shadow-inner" 
+                      className="w-full bg-obsidian border border-white/10 ares-cut-sm px-4 py-3 text-xs text-white placeholder-marble/60 focus:outline-none focus:border-ares-red focus:ring-2 focus:ring-ares-red transition-all shadow-inner" 
                     placeholder="you@example.org"
                     />
                   </div>
@@ -524,7 +526,7 @@ export default function SponsorsPage() {
                       type="tel" 
                       value={phone} 
                       onChange={e => setPhone(e.target.value)} 
-                      className="w-full bg-obsidian border border-white/10 ares-cut-sm px-4 py-3 text-xs text-white placeholder-marble/30 focus:outline-none focus:border-ares-red focus:ring-2 focus:ring-ares-red transition-all shadow-inner" 
+                      className="w-full bg-obsidian border border-white/10 ares-cut-sm px-4 py-3 text-xs text-white placeholder-marble/60 focus:outline-none focus:border-ares-red focus:ring-2 focus:ring-ares-red transition-all shadow-inner" 
                       placeholder="(304) 555-1234" 
                     />
                   </div>
@@ -561,7 +563,7 @@ export default function SponsorsPage() {
                   value={message} 
                   onChange={e => setMessage(e.target.value)} 
                   rows={4} 
-                  className="w-full bg-obsidian border border-white/10 ares-cut-sm px-4 py-3 text-xs text-white placeholder-marble/30 focus:outline-none focus:border-ares-red focus:ring-2 focus:ring-ares-red transition-all resize-none shadow-inner" 
+                  className="w-full bg-obsidian border border-white/10 ares-cut-sm px-4 py-3 text-xs text-white placeholder-marble/60 focus:outline-none focus:border-ares-red focus:ring-2 focus:ring-ares-red transition-all resize-none shadow-inner" 
                   placeholder="We'd love to partner with Team ARES to..." 
                 />
               </div>

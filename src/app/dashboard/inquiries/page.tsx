@@ -1,7 +1,7 @@
 "use client";
 
 import { logger } from "@/utils/logger";
-import React, { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { authenticatedFetch } from "@/lib/api";
 import { useQueryClient } from "@tanstack/react-query";

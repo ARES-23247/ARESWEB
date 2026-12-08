@@ -191,11 +191,15 @@ export default function DashboardHome() {
     const loadEvents = async () => {
       try {
         const page = await fetchPublicEvents(30, undefined, 45);
+        if (controller.signal.aborted) return;
         if (!page || !Array.isArray(page.events)) {
           throw new Error("Calendar returned an invalid response.");
         }
         setEvents(page.events);
       } catch (error: unknown) {
+        if (controller.signal.aborted || (error instanceof DOMException && error.name === "AbortError")) {
+          return;
+        }
         logger.warn("Command Center could not load events.");
         setEventError(
           error instanceof Error ? error.message : "Calendar request failed.",

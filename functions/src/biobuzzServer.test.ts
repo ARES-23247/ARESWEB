@@ -2,7 +2,7 @@ import {afterEach,describe,expect,it,vi} from "vitest";
 import {once} from "node:events";
 import {createHmac} from "node:crypto";
 import {readFileSync} from "node:fs";
-import type {AddressInfo} from "node:net";
+import {connect, type AddressInfo} from "node:net";
 import {resolve} from "node:path";
 import {WebSocket} from "ws";
 import type {WaggleStore} from "./lib/__tests__/helpers/waggleStore";
@@ -165,5 +165,85 @@ describe("BIOBUZZ HTTP and WebSocket service",()=>{
     await expect(socket(origin)).rejects.toThrow("429");
     expect((await fetch(origin+"/health")).status).toBe(200);
     for(const ws of pending)ws.terminate();
+  });
+  it("does not leak pending handshake slots on malformed WebSocket upgrade requests (FA-03)",async()=>{
+    vi.stubEnv("BIOBUZZ_MAX_ROOMS","1");
+    const origin=await start();
+    const port=(running!.server.address() as AddressInfo).port;
+    const sendMalformedUpgrade=()=>new Promise<string>((resolveResponse,rejectResponse)=>{
+      const raw=connect(port,"127.0.0.1",()=>{
+        raw.write("GET /play HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: http://127.0.0.1:3028\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\n\r\n");
+      });
+      let out="";
+      raw.on("data",(chunk)=>{out+=chunk.toString();});
+      raw.on("end",()=>resolveResponse(out));
+      raw.on("close",()=>resolveResponse(out));
+      raw.on("error",rejectResponse);
+    });
+    for(let i=0;i<10;i++){
+      const response=await sendMalformedUpgrade();
+      expect(response).toContain("400 Bad Request");
+    }
+    const valid=await socket(origin);
+    expect(valid.readyState).toBe(WebSocket.OPEN);
+    valid.terminate();
+  });
+  it("ignores spoofed leftmost X-Forwarded-For prefixes on WebSocket upgrades (FA-05)",async()=>{
+    vi.stubEnv("BIOBUZZ_MAX_ROOMS","1");
+    const origin=await start();
+    const pending:WebSocket[]=[];
+    const openWithXff=async(xff:string)=>{
+      const ws=new WebSocket(origin.replace("http:","ws:")+"/play",{
+        origin:"http://127.0.0.1:3028",
+        headers:{"X-Forwarded-For":xff},
+      });
+      clients.push(ws);
+      await once(ws,"open");
+      return ws;
+    };
+    for(let i=1;i<=4;i++){
+      pending.push(await openWithXff(`198.51.100.${i}, 203.0.113.7`));
+    }
+    await expect(openWithXff("198.51.100.99, 203.0.113.7")).rejects.toThrow("429");
+    for(const ws of pending)ws.terminate();
+  });
+  it("prevents stale readControl polls from overwriting POST /internal/admission (FA-22)",async()=>{
+    vi.stubEnv("PORT","0");vi.stubEnv("BIOBUZZ_PUBLIC_ORIGIN","http://127.0.0.1:3028");vi.stubEnv("ENFORCE_APP_CHECK","true");
+    state.db.data.set("internal_biobuzz_control/service",{admissionOpen:true});
+    let releaseRead!:()=>void;
+    const origCollection=state.db.firestore.collection.bind(state.db.firestore);
+    let readCount=0;
+    vi.spyOn(state.db.firestore,"collection").mockImplementation((name:string)=>{
+      const col=origCollection(name);
+      if(name!=="internal_biobuzz_control")return col;
+      return {
+        ...col,
+        doc:(id:string)=>{
+          const d=col.doc(id);
+          return {
+            ...d,
+            get:async()=>{
+              readCount++;
+              if(readCount===1){
+                await new Promise<void>((r)=>{releaseRead=r;});
+              }
+              return {exists:true,data:()=>({admissionOpen:true})};
+            },
+          };
+        },
+      } as ReturnType<typeof origCollection>;
+    });
+    running=startBiobuzzServer();await once(running.server,"listening");
+    const origin="http://127.0.0.1:"+(running.server.address() as AddressInfo).port;
+    const drainRes=await fetch(origin+"/internal/admission",{
+      method:"POST",
+      headers:{"Content-Type":"application/json",Authorization:"Bearer deployer"},
+      body:JSON.stringify({admissionOpen:false}),
+    });
+    expect(drainRes.status).toBe(200);
+    expect(running.rooms.accepting).toBe(false);
+    releaseRead();
+    await new Promise((r)=>setTimeout(r,20));
+    expect(running.rooms.accepting).toBe(false);
   });
 });

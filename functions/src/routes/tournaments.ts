@@ -6,7 +6,6 @@ import { linkAuthorizedUserByEmail } from "../lib/linkAuthorizedUser";
 import {
   AuthenticatedRequest,
   currentAuthorizationRole,
-  ensureAuth,
   ensureMentorOrAdmin,
   ensureTeamMember,
 } from "../middleware/auth";
@@ -532,7 +531,6 @@ router.get(
 
 router.post(
   "/",
-  ensureAuth,
   ensureMentorOrAdmin,
   validate(createTournamentSchema),
   asyncHandler(async (req, res) => {
@@ -555,7 +553,6 @@ router.post(
 
 router.put(
   "/:id",
-  ensureAuth,
   ensureMentorOrAdmin,
   validate(updateTournamentSchema),
   asyncHandler(async (req, res) => {
@@ -579,7 +576,6 @@ router.put(
 
 router.delete(
   "/:id",
-  ensureAuth,
   ensureMentorOrAdmin,
   asyncHandler(async (req, res) => {
     const { ref } = await getActiveTournament(req.params.id);
@@ -590,7 +586,6 @@ router.delete(
 
 router.post(
   "/:id/matches",
-  ensureAuth,
   ensureMentorOrAdmin,
   validate(createTournamentMatchSchema),
   asyncHandler(async (req, res) => {
@@ -613,7 +608,6 @@ router.post(
 
 router.put(
   "/:id/matches/:matchId/completion",
-  ensureAuth,
   ensureMentorOrAdmin,
   validate(matchCompletionSchema),
   asyncHandler(async (req, res) => {
@@ -637,7 +631,6 @@ router.put(
 
 router.put(
   "/:id/matches/:matchId",
-  ensureAuth,
   ensureMentorOrAdmin,
   validate(updateTournamentMatchSchema),
   asyncHandler(async (req, res) => {
@@ -662,7 +655,6 @@ router.put(
 
 router.delete(
   "/:id/matches/:matchId",
-  ensureAuth,
   ensureMentorOrAdmin,
   validate(archiveTournamentMatchSchema),
   asyncHandler(async (req, res) => {

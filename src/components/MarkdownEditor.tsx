@@ -1,4 +1,4 @@
-import React, { useState, useRef } from "react";
+import { useState, useRef } from "react";
 import {
   Bold,
   Italic,
@@ -446,7 +446,7 @@ export default function MarkdownEditor({
             placeholder={placeholder}
             required={required}
             disabled={disabled}
-            className={`w-full bg-transparent px-4 py-3 text-xs text-white font-mono focus:outline-none focus-visible:ring-1 focus-visible:ring-ares-cyan border-none resize-none leading-relaxed placeholder:text-marble/30 ${className}`}
+            className={`w-full bg-transparent px-4 py-3 text-xs text-white font-mono focus:outline-none focus-visible:ring-1 focus-visible:ring-ares-cyan border-none resize-none leading-relaxed placeholder:text-marble/60 ${className}`}
           />
         ) : (
           <div
@@ -455,7 +455,7 @@ export default function MarkdownEditor({
             {value.trim() ? (
               <DocsMarkdownRenderer content={value.replace(/\r\n?/g, "\n")} />
             ) : (
-              <span className="italic text-marble/30 text-[11px]">Nothing to preview</span>
+              <span className="italic text-marble/60 text-[11px]">Nothing to preview</span>
             )}
           </div>
         )}

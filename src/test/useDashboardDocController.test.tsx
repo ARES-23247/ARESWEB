@@ -203,7 +203,7 @@ describe("useDashboardDocController archive workflow", () => {
       "robot-intent",
       expect.objectContaining({ status: "pending_approval", approvalStatus: "pending_approval" }),
       "CircuitFox",
-      "https://avatars.example.org/member.png",
+      "",
       { isCreate: true },
     );
   });
@@ -355,7 +355,7 @@ describe("useDashboardDocController archive workflow", () => {
         approvedAt: expect.any(String),
       }),
       "CircuitFox",
-      "https://avatars.example.org/member.png",
+      "",
       { isCreate: true },
     );
     expect(authenticatedFetchMock).toHaveBeenCalledWith(
@@ -433,7 +433,7 @@ describe("useDashboardDocController archive workflow", () => {
         original_authorAvatar: "https://avatars.example.org/original.png",
       }),
       "StudentBuilder",
-      "https://avatars.example.org/member.png",
+      "",
       { isCreate: false },
     );
     const savedPayload = saveDocMock.mock.calls[0]?.[1] as Record<string, unknown>;
@@ -564,5 +564,38 @@ describe("useDashboardDocController archive workflow", () => {
       kind: "success",
       slug: "robot-reveal",
     });
+  });
+
+  it("never falls back to Firebase displayName, photoURL, or raw UID in persisted document metadata", async () => {
+    authState.name = "";
+    const { result } = renderHook(
+      () => useDashboardDocController("posts", () => true),
+      { wrapper },
+    );
+
+    await act(async () =>
+      result.current.handleSave("privacy-check", {
+        title: "Privacy Check",
+        category: "Team Update",
+        content: "Body",
+        description: "Summary",
+        status: "draft",
+      } as never),
+    );
+
+    expect(saveDocMock).toHaveBeenCalledWith(
+      "privacy-check",
+      expect.objectContaining({
+        original_authorNickname: "ARES Member",
+        original_authorAvatar: "",
+      }),
+      "ARES Member",
+      "",
+      { isCreate: true },
+    );
+    const serialized = JSON.stringify(saveDocMock.mock.calls[0]);
+    expect(serialized).not.toContain("avatars.example.org");
+    expect(serialized).not.toContain("member_uid");
+    expect(serialized).not.toContain("CircuitFox");
   });
 });

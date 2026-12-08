@@ -1,4 +1,3 @@
-import React from "react";
 import { Calendar, Clock, MapPin, RotateCcw, Check, Pencil, Trash2, GitCompare } from "lucide-react";
 import { TeamEvent } from "./EventEditorDrawer";
 import { TeamLocation } from "./LocationManagerModal";

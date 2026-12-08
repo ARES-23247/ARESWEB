@@ -83,8 +83,8 @@ function DocsTableOfContents({ content }: DocsTableOfContentsProps) {
 
   return (
     <aside className="hidden xl:block w-64 shrink-0 pt-24 px-6 pb-8 sticky right-0 top-0 h-screen overflow-y-auto">
-      <h3 className="text-white/60 font-bold mb-4 font-heading tracking-wide uppercase text-xs">On this page</h3>
-      <nav className="flex flex-col gap-3 border-l border-white/10 pl-4">
+      <h2 id="docs-toc-heading" className="text-white/70 font-bold mb-4 font-heading tracking-wide uppercase text-xs">On this page</h2>
+      <nav aria-labelledby="docs-toc-heading" className="flex flex-col gap-3 border-l border-white/10 pl-4">
         {tableOfContents.map((heading, i) => (
           <a 
             key={i} 

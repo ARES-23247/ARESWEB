@@ -19,6 +19,7 @@ interface DocFormMainFieldsProps {
   editDoc: DocRecord | null;
   categories: string[];
   isStudent: boolean;
+  canManageDrive?: boolean;
   setIsPhotoPickerOpen: (value: boolean) => void;
   onSubmit: (event: FormEvent) => void;
   showAiSidebar: boolean;
@@ -32,6 +33,7 @@ export default function DocFormMainFields({
   editDoc,
   categories,
   isStudent,
+  canManageDrive = false,
   setIsPhotoPickerOpen,
   onSubmit,
   showAiSidebar,
@@ -69,6 +71,7 @@ export default function DocFormMainFields({
   };
   const attachmentProps = {
     variant,
+    canManageDrive,
     formFileUrl: draft.fileUrl,
     setFormFileUrl: (value: string) => onChange("fileUrl", value),
     formThumbnail: draft.thumbnail,

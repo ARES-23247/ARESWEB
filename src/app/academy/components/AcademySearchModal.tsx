@@ -32,6 +32,7 @@ export default function AcademySearchModal({
     <AnimatePresence>
       {searchOpen && (
         <motion.div
+          data-focus-trap-root
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}

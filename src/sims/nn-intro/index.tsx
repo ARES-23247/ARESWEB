@@ -1,5 +1,5 @@
 /** @sim {"name": "Sim 1: Neural Networks Basics", "requiresContext": false} */
-import React, { useState, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { Cpu } from 'lucide-react';
 
 // Segments: 0:Top, 1:TR, 2:BR, 3:Bot, 4:BL, 5:TL, 6:Mid

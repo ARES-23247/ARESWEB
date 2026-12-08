@@ -95,9 +95,8 @@ export function useDashboardDocController(
 
   useEffect(() => {
     if (!user) return;
-    setUserNickname(authorizedUser?.name || user.displayName || "Anonymous Member");
-    setUserAvatar(user.photoURL || `https://api.dicebear.com/9.x/bottts/svg?seed=${user.uid}`,
-    );
+    setUserNickname(authorizedUser?.name?.trim() || "ARES Member");
+    setUserAvatar("");
   }, [user, authorizedUser]);
 
   useEffect(() => {

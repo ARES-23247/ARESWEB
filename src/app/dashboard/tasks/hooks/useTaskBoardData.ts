@@ -1,4 +1,4 @@
-import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import {
   collection,
   getCountFromServer,
@@ -78,6 +78,9 @@ interface TaskBoardData {
   tasks: TaskItem[];
   setTasks: Dispatch<SetStateAction<TaskItem[]>>;
   teamProfiles: MemberProfile[];
+  rosterLoaded: boolean;
+  rosterError: string | null;
+  retryRoster: () => void;
   isLive: boolean;
   loadError: string | null;
   overflowCount: number;
@@ -87,10 +90,16 @@ interface TaskBoardData {
 export function useTaskBoardData(enabled = true): TaskBoardData {
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [teamProfiles, setTeamProfiles] = useState<MemberProfile[]>([]);
+  const [rosterLoaded, setRosterLoaded] = useState(false);
+  const [rosterError, setRosterError] = useState<string | null>(null);
+  const [rosterRetryTick, setRosterRetryTick] = useState(0);
   const [isLive, setIsLive] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [overflowCount, setOverflowCount] = useState(0);
   const [overflowUnknown, setOverflowUnknown] = useState(false);
+  const retryRoster = useCallback(() => {
+    setRosterRetryTick((tick) => tick + 1);
+  }, []);
 
   useEffect(() => {
     if (!enabled) return;
@@ -150,23 +159,43 @@ export function useTaskBoardData(enabled = true): TaskBoardData {
 
   useEffect(() => {
     if (!enabled) return;
-    void authenticatedFetch("/api/profiles/team-roster")
+    const controller = new AbortController();
+    setRosterError(null);
+    void authenticatedFetch("/api/profiles/team-roster", {
+      signal: controller.signal,
+    })
       .then(async (response) => {
+        if (controller.signal.aborted) return;
         if (!response.ok) {
-          throw new Error(`Failed to fetch team roster: ${response.status}`);
+          throw new Error(`Failed to fetch team roster: HTTP ${response.status}`);
         }
         const data = (await response.json()) as { members?: MemberProfile[] };
-        setTeamProfiles(data.members ?? []);
+        if (controller.signal.aborted) return;
+        setTeamProfiles(Array.isArray(data.members) ? data.members : []);
+        setRosterLoaded(true);
+        setRosterError(null);
       })
       .catch((error: unknown) => {
+        if (controller.signal.aborted || (error instanceof DOMException && error.name === "AbortError")) {
+          return;
+        }
         logger.warn("Failed to fetch team roster from backend:", error);
+        setRosterError(
+          error instanceof Error ? error.message : "Could not load the team roster.",
+        );
       });
-  }, [enabled]);
+    return () => {
+      controller.abort();
+    };
+  }, [enabled, rosterRetryTick]);
 
   return {
     tasks,
     setTasks,
     teamProfiles,
+    rosterLoaded,
+    rosterError,
+    retryRoster,
     isLive,
     loadError,
     overflowCount,

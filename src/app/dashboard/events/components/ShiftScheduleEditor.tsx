@@ -1,6 +1,5 @@
 "use client";
 
-import React from "react";
 import { MapPin, Image as ImageIcon, X, Shield } from "lucide-react";
 import { TeamLocation } from "./LocationManagerModal";
 import MarkdownEditor from "@/components/MarkdownEditor";

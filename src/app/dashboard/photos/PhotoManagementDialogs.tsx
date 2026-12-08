@@ -37,6 +37,7 @@ interface PhotoManagementDialogsProps {
   albums: ManagedAlbum[];
   canContribute?: boolean;
   canManage: boolean;
+  canPublishPublicPhotos?: boolean;
   photo: ManagedPhoto | null;
   photoDraft: PhotoEditorDraft;
   setPhotoDraft: Dispatch<SetStateAction<PhotoEditorDraft>>;
@@ -62,6 +63,7 @@ export default function PhotoManagementDialogs({
   albums,
   canContribute = true,
   canManage,
+  canPublishPublicPhotos = canManage,
   photo,
   photoDraft,
   setPhotoDraft,
@@ -88,6 +90,7 @@ export default function PhotoManagementDialogs({
         albums={albums}
         canContribute={canContribute}
         canManage={canManage}
+        canPublishPublicPhotos={canPublishPublicPhotos}
         photo={photo}
         draft={photoDraft}
         setDraft={setPhotoDraft}
@@ -121,6 +124,7 @@ interface PhotoDetailsDialogProps {
   albums: ManagedAlbum[];
   canContribute: boolean;
   canManage: boolean;
+  canPublishPublicPhotos: boolean;
   photo: ManagedPhoto | null;
   draft: PhotoEditorDraft;
   setDraft: Dispatch<SetStateAction<PhotoEditorDraft>>;
@@ -135,6 +139,7 @@ function PhotoDetailsDialog({
   albums,
   canContribute,
   canManage,
+  canPublishPublicPhotos,
   photo,
   draft,
   setDraft,
@@ -147,10 +152,10 @@ function PhotoDetailsDialog({
   const currentAlbum = photo?.albumId
     ? albums.find((album) => album.id === photo.albumId)
     : undefined;
-  const isReadOnlyPublicPhoto = Boolean(currentAlbum?.isPublic && !canManage);
+  const isReadOnlyPublicPhoto = Boolean(currentAlbum?.isPublic && !canPublishPublicPhotos);
   const canEditDetails = canContribute && !isReadOnlyPublicPhoto;
   const selectableAlbums = albums.filter(
-    (album) => !album.isArchived && (canManage || !album.isPublic || album.id === draft.albumId),
+    (album) => !album.isArchived && (canPublishPublicPhotos || !album.isPublic || album.id === draft.albumId),
   );
   return (
     <Dialog.Root
@@ -197,6 +202,8 @@ function PhotoDetailsDialog({
                 <input
                   id="photo-caption"
                   maxLength={500}
+                  readOnly={!canEditDetails}
+                  disabled={!canEditDetails}
                   value={draft.caption}
                   onChange={(event) =>
                     setDraft((current) => ({
@@ -204,7 +211,7 @@ function PhotoDetailsDialog({
                       caption: event.target.value,
                     }))
                   }
-                  className="w-full border border-white/15 bg-black/40 px-3 py-2 text-white focus-visible:ring-2 focus-visible:ring-ares-cyan"
+                  className="w-full border border-white/15 bg-black/40 px-3 py-2 text-white focus-visible:ring-2 focus-visible:ring-ares-cyan disabled:opacity-60"
                 />
               </div>
               <div>
@@ -219,6 +226,8 @@ function PhotoDetailsDialog({
                   required
                   maxLength={300}
                   rows={3}
+                  readOnly={!canEditDetails}
+                  disabled={!canEditDetails}
                   value={draft.altText}
                   onChange={(event) =>
                     setDraft((current) => ({
@@ -226,7 +235,7 @@ function PhotoDetailsDialog({
                       altText: event.target.value,
                     }))
                   }
-                  className="w-full resize-y border border-white/15 bg-black/40 px-3 py-2 text-white focus-visible:ring-2 focus-visible:ring-ares-cyan"
+                  className="w-full resize-y border border-white/15 bg-black/40 px-3 py-2 text-white focus-visible:ring-2 focus-visible:ring-ares-cyan disabled:opacity-60"
                 />
               </div>
               <div>
@@ -238,6 +247,8 @@ function PhotoDetailsDialog({
                 </label>
                 <input
                   id="photo-labels"
+                  readOnly={!canEditDetails}
+                  disabled={!canEditDetails}
                   value={draft.labels}
                   onChange={(event) =>
                     setDraft((current) => ({
@@ -245,7 +256,7 @@ function PhotoDetailsDialog({
                       labels: event.target.value,
                     }))
                   }
-                  className="w-full border border-white/15 bg-black/40 px-3 py-2 text-white focus-visible:ring-2 focus-visible:ring-ares-cyan"
+                  className="w-full border border-white/15 bg-black/40 px-3 py-2 text-white focus-visible:ring-2 focus-visible:ring-ares-cyan disabled:opacity-60"
                 />
               </div>
               <div>
@@ -277,7 +288,7 @@ function PhotoDetailsDialog({
               </div>
               {isReadOnlyPublicPhoto && (
                 <p role="status" className="rounded border border-ares-gold/40 bg-ares-gold/10 px-3 py-2 text-xs text-ares-gold">
-                  This photo belongs to a public gallery album. Only coaches and administrators can edit or move public gallery photos.
+                  This photo belongs to a public gallery album. Only mentors, coaches, and administrators can edit or move public gallery photos.
                 </p>
               )}
               <EditorError message={error} subject="Your changes" />

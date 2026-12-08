@@ -68,6 +68,10 @@ export async function main(args=process.argv.slice(2)){
   const deploy=deploymentArguments(c,image,args[2]);
   if(!process.env.BIOBUZZ_DEPLOYMENT_ID_TOKEN)throw new Error("A fresh WIF admission ID token is required before changing production.");
   if(args[0]==="--deploy"){
+  // Build and publish the candidate image BEFORE draining production so a container
+  // build/push failure never leaves live admission closed.
+  run("gcloud",["auth","configure-docker","us-central1-docker.pkg.dev","--quiet"]);
+  run("docker",["build","--file","functions/Dockerfile.biobuzz","--tag",image,"."]);run("docker",["push",image]);
   const services=JSON.parse(run("gcloud",["run","services","list","--project",c.project,"--region",c.region,"--format=json"]));
   // A durable admission switch coordinates the old and new revisions, without copying rooms.
   if(services.some(service=>service.metadata?.name===c.serviceId)){
@@ -75,8 +79,7 @@ export async function main(args=process.argv.slice(2)){
     const deadline=Date.now()+240000;
     while(true){const status=await health(c.publicOrigin);if(!status.accepting&&status.active===0)break;if(Date.now()>deadline)throw new Error("BIOBUZZ did not drain; leave admission closed and investigate.");await new Promise(resolve=>setTimeout(resolve,5000));}
   }
-  run("gcloud",["auth","configure-docker","us-central1-docker.pkg.dev","--quiet"]);
-  run("docker",["build","--file","functions/Dockerfile.biobuzz","--tag",image,"."]);run("docker",["push",image]);run("gcloud",deploy);
+  run("gcloud",deploy);
   }
   const service=JSON.parse(run("gcloud",["run","services","describe",c.serviceId,"--project",c.project,"--region",c.region,"--format=json"]));
   verifyRevision(c,service,image);verifyInvoker(c);

@@ -55,6 +55,18 @@ export function validateImageMagicBytes(
     return accepts("webp") ? { valid: true, format: "webp" } : { valid: false, format: "webp", error: "Image format is not allowed" };
   }
 
+  // GIF: GIF87a / GIF89a
+  if (
+    bytes[0] === 0x47 && // 'G'
+    bytes[1] === 0x49 && // 'I'
+    bytes[2] === 0x46 && // 'F'
+    bytes[3] === 0x38 && // '8'
+    (bytes[4] === 0x37 || bytes[4] === 0x39) && // '7' or '9'
+    bytes[5] === 0x61 // 'a'
+  ) {
+    return accepts("gif") ? { valid: true, format: "gif" } : { valid: false, format: "gif", error: "Image format is not allowed" };
+  }
+
   return { valid: false, format: "unknown", error: "Invalid image format (must be JPG, PNG, or WEBP)" };
 }
 

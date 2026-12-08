@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   Check,
@@ -90,6 +90,7 @@ export default function BlogShareKitModal<T extends BlogSharePostInput = BlogSha
   if ("error" in shareBundle) {
     const errorModal = (
       <div
+        data-focus-trap-root
         className="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
         onMouseDown={(event) => {
           if (event.target === event.currentTarget) onClose();
@@ -150,6 +151,7 @@ export default function BlogShareKitModal<T extends BlogSharePostInput = BlogSha
 
   const modal = (
     <div
+      data-focus-trap-root
       className="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();

@@ -249,11 +249,17 @@ describe("Phase 3 — Dashboard Engineering Portfolio & Awards Hub UI", () => {
 
     expect(await screen.findByText("Inspire Award")).toBeInTheDocument();
 
-    // Export CSV — Page 2 has 1 orphaned ID + 1 verified ID, so LinkedArtifactCount must be 1 (not 2)
+    // Export CSV — Page 2 has 1 orphaned ID + 1 verified ID, so LinkedArtifactCount must be 1 (not 2), with UTF-8 BOM and LinkedArtifacts title
     fireEvent.click(screen.getByRole("button", { name: /CSV Outline/i }));
     expect(capturedBlobs).toHaveLength(1);
+    const bomBytes = Array.from(
+      new Uint8Array(await capturedBlobs[0]!.arrayBuffer()).slice(0, 3),
+    );
+    expect(bomBytes).toEqual([0xef, 0xbb, 0xbf]);
     const csvText = await capturedBlobs[0]!.text();
-    expect(csvText).toContain(`2,"Hardware & CAD Engineering","missing","","Page 2 Blueprint",1,""`);
+    expect(csvText).toContain(
+      `2,"Hardware & CAD Engineering","missing","","Page 2 Blueprint",1,"","Turret PID Trade-Off Study"`,
+    );
 
     // Select a studio_notebook item in Inspire Award picker, then switch filter to "robot"
     const inspirePicker = screen.getByLabelText("Select portal artifact for Inspire Award");
@@ -267,6 +273,7 @@ describe("Phase 3 — Dashboard Engineering Portfolio & Awards Hub UI", () => {
     expect(screen.getByRole("link", { name: /ARES MK-IV/i })).toBeInTheDocument();
 
     // Marking a page "verified" without any linked artifacts surfaces an explicit evidence warning
+    // and marks it as VERIFIED — UNBACKED in KPIs, print sheet, and Markdown export
     fireEvent.click(screen.getByRole("tab", { name: /15-Page Portfolio Storyboard/i }));
     fireEvent.change(screen.getByLabelText("Page 3 status"), {
       target: { value: "verified" },
@@ -274,9 +281,83 @@ describe("Phase 3 — Dashboard Engineering Portfolio & Awards Hub UI", () => {
     expect(
       screen.getByText(/Marked verified without linked portal evidence/i),
     ).toBeInTheDocument();
+    expect(
+      screen.getByText(/\+1 verified without linked evidence/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Page 3 Blueprint \[VERIFIED — UNBACKED\]/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Markdown$/i }));
+    expect(capturedBlobs).toHaveLength(2);
+    const markdownText = await capturedBlobs[1]!.text();
+    expect(markdownText).toContain("1/15 pages verified & backed, 1 unbacked verified");
+    expect(markdownText).toContain("Page 3 [VERIFIED — UNBACKED]");
 
     createObjectUrlSpy.mockRestore();
     revokeObjectUrlSpy.mockRestore();
     clickSpy.mockRestore();
+  });
+
+  it("ignores stale out-of-order season workspace responses when switching seasons quickly", async () => {
+    let resolveFirst!: (res: Response) => void;
+    let resolveSecond!: (res: Response) => void;
+    const signals: Array<AbortSignal | undefined> = [];
+
+    vi.mocked(authenticatedFetch)
+      .mockImplementationOnce((_url, init) => {
+        signals.push(init?.signal ?? undefined);
+        return new Promise<Response>((res) => {
+          resolveFirst = res;
+        });
+      })
+      .mockImplementationOnce((_url, init) => {
+        signals.push(init?.signal ?? undefined);
+        return new Promise<Response>((res) => {
+          resolveSecond = res;
+        });
+      });
+
+    render(
+      <HelmetProvider>
+        <MemoryRouter>
+          <DashboardPortfolioPage />
+        </MemoryRouter>
+      </HelmetProvider>,
+    );
+
+    fireEvent.change(screen.getByLabelText(/Select FTC Season/i), {
+      target: { value: "2025-2026" },
+    });
+
+    expect(signals[0]?.aborted).toBe(true);
+
+    resolveSecond(
+      jsonResponse({
+        ...sampleWorkspacePayload,
+        seasonKey: "2025-2026",
+        workspace: {
+          ...sampleWorkspacePayload.workspace,
+          updatedByNickname: "Season2025Author",
+        },
+      }),
+    );
+
+    expect(await screen.findByText(/Season2025Author/i)).toBeInTheDocument();
+
+    // Resolving the aborted older 2026-2027 request must not overwrite 2025-2026 state
+    resolveFirst(
+      jsonResponse({
+        ...sampleWorkspacePayload,
+        seasonKey: "2026-2027",
+        workspace: {
+          ...sampleWorkspacePayload.workspace,
+          updatedByNickname: "Stale2026Author",
+        },
+      }),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/Season2025Author/i)).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/Stale2026Author/i)).not.toBeInTheDocument();
   });
 });

@@ -1,4 +1,3 @@
-import React from "react";
 import { MessageSquare } from "lucide-react";
 import { EventItem } from "./types";
 
@@ -20,7 +19,7 @@ export default function EventZulipLink({ event, isVerified }: EventZulipLinkProp
         <MessageSquare size={18} className="text-ares-gold" />
       </div>
       <div className="space-y-2 w-full">
-        <h4 className="text-sm font-black text-white uppercase tracking-wider">Event Discussions (Zulip Feed)</h4>
+        <h2 className="text-sm font-black text-white uppercase tracking-wider">Event Discussions (Zulip Feed)</h2>
         <p className="text-xs text-marble/70 leading-relaxed">
           Join discussions for logistics, practices, and recaps directly inside the ARES chat system.
         </p>

@@ -106,6 +106,7 @@ export function selectAreas(manifest, changed, inventory, reason) {
     unit: sorted(unit),
     potentialComponents,
     needsGameContainer: full || potentialComponents.includes("game"),
+    needsBiobuzzContainer: full || potentialComponents.includes("biobuzz"),
     deploymentSelectionEnabled: manifest.mode === "enforce",
   };
 }
@@ -277,7 +278,7 @@ export function main(
   if (githubOutput) {
     appendFileSync(
       githubOutput,
-      `full=${plan.full}\nneeds_game_container=${Boolean(plan.needsGameContainer)}\n`,
+      `full=${plan.full}\nneeds_game_container=${Boolean(plan.needsGameContainer)}\nneeds_biobuzz_container=${Boolean(plan.needsBiobuzzContainer)}\n`,
     );
   }
   if (!planPath) log(JSON.stringify(plan, null, 2));

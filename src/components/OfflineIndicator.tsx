@@ -64,7 +64,7 @@ export default function OfflineIndicator() {
       role="status"
       aria-live="polite"
       style={{ top: "var(--site-announcement-height, 0px)" }}
-      className="fixed inset-x-0 z-[80] bg-gradient-to-r from-obsidian via-zinc-900 to-obsidian border-b border-ares-gold/40 text-marble text-xs py-2 px-4 flex items-center justify-center gap-2.5 shadow-[0_4px_20px_rgba(0,0,0,0.6)] backdrop-blur-md print:hidden"
+      className="fixed inset-x-0 z-[80] bg-gradient-to-r from-obsidian via-app-surface-elevated to-obsidian border-b border-ares-gold/40 text-marble text-xs py-2 px-4 flex items-center justify-center gap-2.5 shadow-[0_4px_20px_rgba(0,0,0,0.6)] backdrop-blur-md print:hidden"
     >
       <div className="w-2 h-2 rounded-full bg-ares-gold" aria-hidden="true" />
       <WifiOff size={14} className="text-ares-gold flex-shrink-0" aria-hidden="true" />

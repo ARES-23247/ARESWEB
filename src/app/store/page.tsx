@@ -10,7 +10,7 @@ export default function StorePage() {
     <div className="min-h-screen w-full bg-obsidian py-8 text-marble">
       <SEO
         title="Team Store"
-        description="Official ARES 23247 merchandise and team fundraising information."
+        description="Official ARES 23247 merchandise previews and team fundraising information; online ordering is not open yet."
       />
 
       <div className="mx-auto w-full max-w-5xl px-6 py-12 md:py-20">

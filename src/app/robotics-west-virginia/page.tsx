@@ -1,6 +1,5 @@
 "use client";
 
-import React from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Compass, GraduationCap, MapPin, Rocket, Search, Users, Wrench } from "lucide-react";
 

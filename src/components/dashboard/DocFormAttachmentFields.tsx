@@ -6,6 +6,7 @@ import { toast } from "sonner";
 
 interface DocFormAttachmentFieldsProps {
   variant: "docs" | "documents" | "blog";
+  canManageDrive?: boolean;
   formFileUrl: string;
   setFormFileUrl: (val: string) => void;
   formThumbnail: string;
@@ -31,6 +32,7 @@ export function isTrustedGoogleDriveUrl(value: string): boolean {
 
 export default function DocFormAttachmentFields({
   variant,
+  canManageDrive = false,
   formFileUrl,
   setFormFileUrl,
   formThumbnail,
@@ -100,7 +102,7 @@ export default function DocFormAttachmentFields({
               className="flex-grow bg-black/60 border border-white/10 rounded px-4 py-2.5 text-xs text-white focus:outline-none focus:border-ares-red transition-colors focus:ring-2 focus:ring-ares-cyan"
               required
             />
-            {canImportFromDrive && (
+            {canManageDrive && canImportFromDrive && (
               <button
                 type="button"
                 onClick={handleDriveImport}

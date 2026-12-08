@@ -268,7 +268,7 @@ router.get("/", ensureTeamMember, asyncHandler(async (req, res) => {
   const hasMore = visible.length > limit || (!exhausted && scanned >= MAX_VIDEO_SCAN_DOCUMENTS);
   const page = visible.slice(0, limit);
   const nextCursor = hasMore
-    ? (page.length > 0 ? page[page.length - 1]?.id ?? null : scanCursor?.id ?? null)
+    ? (visible.length > limit ? page[page.length - 1]?.id ?? null : scanCursor?.id ?? null)
     : null;
   res.json({
     videos: page.map((doc) => toVideoDto(doc.id, doc.data())),
@@ -434,15 +434,28 @@ router.post(
     });
   }
 
-  // Snapshot the pre-sync library so only genuinely new uploads are announced.
+  // Snapshot the pre-sync library so only genuinely new uploads are announced
+  // and manually archived or draft videos are never silently re-published.
   const collection = adminDb.collection("videos");
   const announceable: Array<{ docId: string; title: string; description: string; thumbnailUrl: string; createdAt: string }> = [];
   const syncCutoff = Date.now() - SYNC_ANNOUNCE_MAX_AGE_MS;
+  const preSyncDocs = new Map<string, FirebaseFirestore.DocumentData>();
   if (records.size > 0) {
     const preSync = await collection.where("syncSource", "==", SYNC_SOURCE).limit(1_000).get();
-    const preSyncDocs = new Map(preSync.docs.map((doc) => [doc.id, doc.data()]));
+    for (const doc of preSync.docs) preSyncDocs.set(doc.id, doc.data());
     for (const [id, data] of records) {
       const before = preSyncDocs.get(id);
+      const manuallyArchived = before?.isDeleted === 1 && !before.archiveReason;
+      const isDraft = before?.status === "draft";
+      if (manuallyArchived || isDraft) {
+        delete data.isDeleted;
+        delete data.archivedAt;
+        delete data.status;
+        continue;
+      }
+      if (before?.isDeleted === 1 && before.archiveReason) {
+        data.archiveReason = null;
+      }
       if (before && (before.syndicatedAt || before.status === "published")) continue;
       const createdAtMs = Date.parse(String(data.createdAt));
       if (!Number.isFinite(createdAtMs) || createdAtMs < syncCutoff) continue;

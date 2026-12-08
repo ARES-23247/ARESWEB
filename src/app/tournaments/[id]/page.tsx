@@ -152,7 +152,8 @@ export default function TournamentDetailPage() {
     retry: false,
   });
 
-  const { data: pitState } = useQuery<TournamentPitState>({
+  const { data: pitState, refetch: refetchPitState } =
+    useQuery<TournamentPitState>({
     queryKey: ["tournament_pit_state", id],
     queryFn: async () => {
       if (!id) throw new Error("Tournament route is missing an ID");
@@ -504,6 +505,7 @@ export default function TournamentDetailPage() {
               userUid={user?.uid}
               matches={matches}
               pitState={pitState}
+              onRefreshPitState={() => void refetchPitState()}
               onSavePitState={async (next) => {
                 if (!id) return;
                 const saved = await saveTournamentPitState(id, next);

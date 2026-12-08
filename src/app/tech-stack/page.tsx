@@ -1,6 +1,5 @@
 "use client";
 
-import React from "react";
 import { Cloud, Zap, Database, HardDrive, Cpu, Users, Globe, Lock, Code, Award, CheckCircle2, ShieldAlert } from "lucide-react";
 import { GreekMeander } from "@/components/GreekMeander";
 import SEO from "@/components/SEO";

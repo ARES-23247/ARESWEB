@@ -68,5 +68,7 @@ export function buildEmailRosterCsv(recipients: EmailRosterRecipient[]): string 
     recipient.memberType,
     recipient.subteams.join("; "),
   ]);
-  return [header, ...rows].map(row => row.map(escapeSpreadsheetCsvCell).join(",")).join("\r\n");
+  return [header, ...rows]
+    .map(row => row.map((cell) => escapeSpreadsheetCsvCell(cell)).join(","))
+    .join("\r\n");
 }

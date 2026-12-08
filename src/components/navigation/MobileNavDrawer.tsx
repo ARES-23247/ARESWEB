@@ -225,10 +225,13 @@ export function MobileNavDrawer({
               />{" "}
               Command Center
               {hasPendingInquiries && (
-                <span
-                  className="absolute right-4 top-2 h-2 w-2 rounded-full bg-ares-red"
-                  aria-label="Pending inquiries"
-                />
+                <>
+                  <span
+                    className="absolute right-4 top-2 h-2 w-2 rounded-full bg-ares-red"
+                    aria-hidden="true"
+                  />
+                  <span className="sr-only">Pending inquiries</span>
+                </>
               )}
               {pendingInquiriesError && (
                 <CircleAlert

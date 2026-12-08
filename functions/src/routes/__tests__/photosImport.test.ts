@@ -125,6 +125,15 @@ describe("Photos Import Router Backend Endpoints", () => {
     await expect(handler(req, res)).rejects.toThrow("Choose between 1 and 100 photos");
   });
 
+  it("rejects non-object items and non-string album fields with 400 instead of 500", async () => {
+    const handler = getHandler("/import", "post");
+    res = { status: vi.fn().mockReturnThis(), json: vi.fn().mockReturnThis() };
+
+    await expect(handler({ body: { items: [null] } }, res)).rejects.toMatchObject({ status: 400 });
+    await expect(handler({ body: { items: [{ id: "photo-1" }], albumId: 12345 } }, res)).rejects.toMatchObject({ status: 400 });
+    await expect(handler({ body: { items: [{ id: "photo-1" }], albumName: { bad: true } } }, res)).rejects.toMatchObject({ status: 400 });
+  });
+
   it("should successfully download and import photos", async () => {
     const handler = getHandler("/import", "post");
     req = {
