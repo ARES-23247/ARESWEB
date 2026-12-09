@@ -76,5 +76,13 @@ describe("prerendered route shells", () => {
     const joinShell = renderStaticShell(shell, cast(routes.find((m) => m[0] === "/join")!));
     expect(bodyText(joinShell)).toContain("grades 6–12");
     expect(bodyText(joinShell)).not.toContain("grades 7–12");
+
+    const tournamentsShell = renderStaticShell(shell, cast(routes.find((m) => m[0] === "/tournaments")!));
+    expect(bodyText(tournamentsShell)).not.toContain("scouting data");
+
+    const homeShell = renderStaticShell(shell, cast(routes[0]));
+    expect(homeShell).toContain('property="og:image"');
+    expect(homeShell).toContain('name="twitter:card"');
+    expect(homeShell).toContain('"@type":"Organization"');
   });
 });

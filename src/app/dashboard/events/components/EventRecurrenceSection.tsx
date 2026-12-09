@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 const WEEKDAYS: Array<{ code: string; label: string; title: string }> = [
   { code: "MO", label: "M", title: "Monday" },

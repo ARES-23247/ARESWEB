@@ -4,7 +4,6 @@
  *
  * WCAG 2.1 Level A Success Criterion 2.4.1: Bypass Blocks
  */
-import React from "react";
 
 export function SkipLink() {
   return (

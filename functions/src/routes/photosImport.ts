@@ -57,25 +57,33 @@ router.post(
   ensureAdmin,
   distributedQuota({ scope: "photo-import", limit: 4, windowMs: 60 * 60 * 1000 }),
   asyncHandler(async (req, res) => {
-  const { items, albumId, albumName } = req.body as {
-    items: Array<{
-      id: string;
+  const rawBody = req.body && typeof req.body === "object" && !Array.isArray(req.body)
+    ? (req.body as Record<string, unknown>)
+    : {};
+  const rawItems = rawBody.items;
+  const albumId = rawBody.albumId;
+  const albumName = rawBody.albumName;
+
+  if (!Array.isArray(rawItems) || rawItems.length === 0 || rawItems.length > 100) {
+    throw new ApiError(400, "Choose between 1 and 100 photos per import.");
+  }
+  if (albumId !== undefined && albumId !== null && typeof albumId !== "string") {
+    throw new ApiError(400, "Invalid album ID.");
+  }
+  if (albumName !== undefined && albumName !== null && typeof albumName !== "string") {
+    throw new ApiError(400, "Invalid album name.");
+  }
+  const items = rawItems as Array<{
+    id: string;
+    baseUrl?: string;
+    filename?: string;
+    mimeType?: string;
+    mediaFile?: {
       baseUrl?: string;
       filename?: string;
       mimeType?: string;
-      mediaFile?: {
-        baseUrl?: string;
-        filename?: string;
-        mimeType?: string;
-      };
-    }>;
-    albumId?: string;
-    albumName?: string;
-  };
-
-  if (!Array.isArray(items) || items.length === 0 || items.length > 100) {
-    throw new ApiError(400, "Choose between 1 and 100 photos per import.");
-  }
+    };
+  }>;
   if (albumId && !/^[A-Za-z0-9_-]{1,200}$/.test(albumId)) throw new ApiError(400, "Invalid album ID.");
   if (albumId) {
     const album = await adminDb.collection("albums").doc(albumId).get();
@@ -106,7 +114,9 @@ router.post(
 
   // EFF-F01 Batch Optimization: Read all existing photos in a single batch read
   const itemIds = items.map((item) => {
-    if (!/^[A-Za-z0-9_-]{1,300}$/.test(item.id)) throw new ApiError(400, "A selected photo has an invalid ID.");
+    if (!item || typeof item !== "object" || Array.isArray(item) || typeof item.id !== "string" || !/^[A-Za-z0-9_-]{1,300}$/.test(item.id)) {
+      throw new ApiError(400, "A selected photo has an invalid ID.");
+    }
     return item.id;
   });
   const docRefs = itemIds.map(id => adminDb.collection("imported_photos").doc(id));

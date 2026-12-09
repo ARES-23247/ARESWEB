@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
+import { isIP } from "node:net";
 import { WebSocketServer, WebSocket } from "ws";
 import { BiobuzzRooms } from "./lib/biobuzzRooms";
 import { createBiobuzzApp } from "./apps/biobuzz";
@@ -18,14 +19,34 @@ const INITIAL_CONTROL_TIMEOUT_MS = 5000;
 const MAX_PENDING_PER_IP = 4;
 const MAX_UPGRADES_PER_IP_WINDOW = 30;
 const UPGRADE_WINDOW_MS = 60_000;
+const MAX_UPGRADE_WINDOW_ENTRIES = 1000;
 
+function normalizeIp(candidate: string): string | null {
+  const trimmed = candidate.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("::ffff:")) {
+    const mapped = trimmed.slice(7);
+    if (isIP(mapped) === 4) return mapped;
+  }
+  return isIP(trimmed) ? trimmed : null;
+}
+
+/**
+ * Resolve the client IP using rightmost single-hop `trust proxy = 1` semantics
+ * (matching Express `app.set("trust proxy", 1)` behind Google Cloud Run GFE),
+ * preventing clients from spoofing leftmost `X-Forwarded-For` prefixes.
+ */
 function extractClientIp(req: IncomingMessage): string {
   const forwarded = req.headers["x-forwarded-for"];
-  const raw = Array.isArray(forwarded) ? forwarded[0] : forwarded;
+  const raw = Array.isArray(forwarded) ? forwarded.join(",") : forwarded;
   if (typeof raw === "string" && raw.trim()) {
-    return raw.split(",")[0].trim().slice(0, 128);
+    const hops = raw.split(",");
+    for (let i = hops.length - 1; i >= 0; i--) {
+      const valid = normalizeIp(hops[i]);
+      if (valid) return valid.slice(0, 128);
+    }
   }
-  return (req.socket.remoteAddress ?? "unknown").slice(0, 128);
+  return (normalizeIp(req.socket.remoteAddress ?? "") ?? "unknown").slice(0, 128);
 }
 
 export function attachBiobuzzSockets(
@@ -54,9 +75,14 @@ export function attachBiobuzzSockets(
 
   function allowUpgradeRate(ip: string): boolean {
     const now = Date.now();
-    if (upgradeWindowByIp.size > 1000) {
+    if (upgradeWindowByIp.size >= MAX_UPGRADE_WINDOW_ENTRIES) {
       for (const [key, entry] of upgradeWindowByIp) {
         if (entry.resetAt <= now) upgradeWindowByIp.delete(key);
+      }
+      while (upgradeWindowByIp.size >= MAX_UPGRADE_WINDOW_ENTRIES) {
+        const oldestKey = upgradeWindowByIp.keys().next().value;
+        if (oldestKey === undefined) break;
+        upgradeWindowByIp.delete(oldestKey);
       }
     }
     const existing = upgradeWindowByIp.get(ip);
@@ -99,9 +125,18 @@ export function attachBiobuzzSockets(
       socket.destroy();
       return;
     }
-    pendingTotal += 1;
-    pendingByIp.set(ip, ipPending + 1);
     wss.handleUpgrade(req, socket, head, (ws) => {
+      const currentIpPending = pendingByIp.get(ip) ?? 0;
+      if (
+        wss.clients.size > maxSockets ||
+        pendingTotal >= maxPending ||
+        currentIpPending >= MAX_PENDING_PER_IP
+      ) {
+        ws.close(1013, "Try again later");
+        return;
+      }
+      pendingTotal += 1;
+      pendingByIp.set(ip, currentIpPending + 1);
       wss.emit("connection", ws, ip);
     });
   });
@@ -226,16 +261,21 @@ export function startBiobuzzServer() {
 
   let controlPending = false;
   let initialControlSettled = false;
+  let controlEpoch = 0;
+  let stopped = false;
   const readControl = async () => {
-    if (controlPending) return;
+    if (controlPending || stopped) return;
     controlPending = true;
+    const epoch = controlEpoch;
     try {
       const doc = await adminDb
         .collection("internal_biobuzz_control")
         .doc("service")
         .get();
+      if (stopped || epoch !== controlEpoch) return;
       rooms.setAdmission(doc.data()?.admissionOpen === true);
     } catch {
+      if (stopped || epoch !== controlEpoch) return;
       rooms.drain();
       logger.warn(
         "biobuzz",
@@ -301,6 +341,7 @@ export function startBiobuzzServer() {
         .collection("internal_biobuzz_control")
         .doc("service")
         .set({ admissionOpen: req.body.admissionOpen, updatedAt: new Date() });
+      controlEpoch += 1;
       rooms.setAdmission(req.body.admissionOpen);
       initialControlSettled = true;
       res
@@ -372,6 +413,8 @@ export function startBiobuzzServer() {
   }, 8);
   server.listen(Number(process.env.PORT ?? 8080));
   const stop = () => {
+    stopped = true;
+    controlEpoch += 1;
     process.off("SIGTERM", stop);
     process.off("SIGINT", stop);
     rooms.drain();

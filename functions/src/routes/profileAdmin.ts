@@ -256,7 +256,7 @@ export function registerProfileAdminRoutes(router: Router): void {
           usersToProvision.push({
             uid,
             data: {
-              email: userRecord.email || "",
+              email,
               role: "unverified",
               name:
                 userRecord.displayName ||
@@ -490,10 +490,11 @@ export function registerProfileAdminRoutes(router: Router): void {
       const { email, name, role, memberType } = req.body as z.infer<
         typeof adminInviteSchema
       >;
+      const normalizedEmail = email.trim().toLowerCase();
       const actorUid = req.user!.uid;
       const existing = await adminDb
         .collection("authorized_users")
-        .where("email", "==", email)
+        .where("email", "==", normalizedEmail)
         .limit(1)
         .get();
       if (!existing.empty) {
@@ -507,7 +508,7 @@ export function registerProfileAdminRoutes(router: Router): void {
       const authRef = adminDb.collection("authorized_users").doc();
       const batch = adminDb.batch();
       batch.set(authRef, {
-        email,
+        email: normalizedEmail,
         name,
         role,
         memberType,
@@ -559,6 +560,12 @@ export function registerProfileAdminRoutes(router: Router): void {
         throw new ApiError(404, "User authorization record not found.");
 
       const before = authSnapshot.data() || {};
+      if (before.isDeleted === 1 || before.isDeleted === true) {
+        throw new ApiError(
+          409,
+          "Restore the user before updating permissions.",
+        );
+      }
       const changedAt = new Date().toISOString();
       const batch = adminDb.batch();
       batch.set(
@@ -813,7 +820,7 @@ export function registerProfileAdminRoutes(router: Router): void {
           memberType: entry.memberType,
           subteams: entry.subteams,
           tshirtSize: size,
-          dietaryRestrictions: entry.privateVals.dietaryRestrictions,
+          hasDietaryRestrictions: entry.privateVals.dietaryRestrictions.length > 0,
           hasEmergencyContact: Boolean(
             entry.privateVals.emergencyContactName &&
               entry.privateVals.emergencyContactPhone,

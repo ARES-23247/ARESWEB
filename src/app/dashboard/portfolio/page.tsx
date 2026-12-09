@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertCircle,
@@ -161,21 +161,38 @@ export default function DashboardPortfolioPage() {
     authorizedUser.role === "unverified" ||
     authorizedUser.role === "Pending Verification";
 
+  const loadAbortRef = useRef<AbortController | null>(null);
+  const loadRequestSeqRef = useRef(0);
+
   const loadWorkspace = useCallback(async () => {
+    loadAbortRef.current?.abort();
+    const requestSeq = loadRequestSeqRef.current + 1;
+    loadRequestSeqRef.current = requestSeq;
+
     if (isUnverified) {
       setLoading(false);
       return;
     }
+
+    const controller = new AbortController();
+    loadAbortRef.current = controller;
     setLoading(true);
     setLoadError(null);
     setSaveBanner(null);
     try {
       const response = await authenticatedFetch(
         `/api/content-admin/portfolio/${encodeURIComponent(seasonKey)}`,
+        { signal: controller.signal },
       );
+      if (controller.signal.aborted || requestSeq !== loadRequestSeqRef.current) {
+        return;
+      }
       const payload = (await response.json().catch(() => ({}))) as Partial<
         PortfolioWorkspaceResponse
       > & { error?: string };
+      if (controller.signal.aborted || requestSeq !== loadRequestSeqRef.current) {
+        return;
+      }
       if (!response.ok || !payload.workspace) {
         throw new Error(
           payload.error || `HTTP ${response.status}: Unable to load portfolio workspace.`,
@@ -187,18 +204,30 @@ export default function DashboardPortfolioPage() {
       setUpdatedAt(payload.workspace.updatedAt || "");
       setUpdatedByNickname(payload.workspace.updatedByNickname || "");
     } catch (error) {
+      if (
+        controller.signal.aborted ||
+        requestSeq !== loadRequestSeqRef.current ||
+        (error instanceof DOMException && error.name === "AbortError")
+      ) {
+        return;
+      }
       setLoadError(
         error instanceof Error
           ? error.message
           : "Unable to load portfolio workspace.",
       );
     } finally {
-      setLoading(false);
+      if (requestSeq === loadRequestSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [isUnverified, seasonKey]);
 
   useEffect(() => {
     void loadWorkspace();
+    return () => {
+      loadAbortRef.current?.abort();
+    };
   }, [loadWorkspace]);
 
   const candidateById = useMemo(() => {
@@ -225,6 +254,21 @@ export default function DashboardPortfolioPage() {
   const verifiedPagesCount = useMemo(
     () => pages.filter((page) => page.status === "verified").length,
     [pages],
+  );
+
+  const backedVerifiedPagesCount = useMemo(
+    () =>
+      pages.filter(
+        (page) =>
+          page.status === "verified" &&
+          page.linkedArtifactIds.some((id) => candidateById.has(id)),
+      ).length,
+    [candidateById, pages],
+  );
+
+  const unbackedVerifiedPagesCount = Math.max(
+    0,
+    verifiedPagesCount - backedVerifiedPagesCount,
   );
 
   const handleSaveWorkspace = async () => {
@@ -344,7 +388,11 @@ export default function DashboardPortfolioPage() {
     const lines: string[] = [
       `# ARES FTC 23247 — Engineering Portfolio & Judged Award Packet (${seasonKey})`,
       "",
-      `Generated from verified portal artifacts (${awardsBackedCount}/7 awards backed, ${verifiedPagesCount}/15 pages verified).`,
+      `Generated from verified portal artifacts (${awardsBackedCount}/7 awards backed, ${backedVerifiedPagesCount}/15 pages verified & backed${
+        unbackedVerifiedPagesCount > 0
+          ? `, ${unbackedVerifiedPagesCount} unbacked verified`
+          : ""
+      }).`,
       "",
       "## 1. FTC Judged Award Rubric Readiness",
       "",
@@ -385,8 +433,15 @@ export default function DashboardPortfolioPage() {
 
     lines.push("## 2. 15-Page Engineering Portfolio Storyboard", "");
     for (const page of pages) {
+      const resolvedPageArtifacts = page.linkedArtifactIds
+        .map((id) => candidateById.get(id))
+        .filter((item): item is CandidateArtifact => Boolean(item));
+      const statusLabel =
+        page.status === "verified" && resolvedPageArtifacts.length === 0
+          ? "VERIFIED — UNBACKED"
+          : page.status.toUpperCase();
       lines.push(
-        `- **Page ${page.pageNumber} [${page.status.toUpperCase()}] — ${page.title}** (${SECTION_LABELS[page.section]}${
+        `- **Page ${page.pageNumber} [${statusLabel}] — ${page.title}** (${SECTION_LABELS[page.section]}${
           page.ownerNickname ? ` • Owner: ${page.ownerNickname}` : ""
         })`,
       );
@@ -411,21 +466,32 @@ export default function DashboardPortfolioPage() {
       "Title",
       "LinkedArtifactCount",
       "SummaryNotes",
+      "LinkedArtifacts",
     ].join(",");
-    const rows = pages.map((page) =>
-      [
+    const rows = pages.map((page) => {
+      const resolvedPageArtifacts = page.linkedArtifactIds
+        .map((id) => candidateById.get(id))
+        .filter((item): item is CandidateArtifact => Boolean(item));
+      const exportedStatus =
+        page.status === "verified" && resolvedPageArtifacts.length === 0
+          ? "verified (unbacked)"
+          : page.status;
+      return [
         String(page.pageNumber),
         escapeSpreadsheetCsvCell(SECTION_LABELS[page.section]),
-        escapeSpreadsheetCsvCell(page.status),
+        escapeSpreadsheetCsvCell(exportedStatus),
         escapeSpreadsheetCsvCell(page.ownerNickname),
         escapeSpreadsheetCsvCell(page.title),
-        String(page.linkedArtifactIds.filter((id) => candidateById.has(id)).length),
+        String(resolvedPageArtifacts.length),
         escapeSpreadsheetCsvCell(page.summaryNotes),
-      ].join(","),
-    );
+        escapeSpreadsheetCsvCell(
+          resolvedPageArtifacts.map((art) => art.title).join("; "),
+        ),
+      ].join(",");
+    });
     downloadTextFile(
       `ares-23247-portfolio-pages-${seasonKey}.csv`,
-      [header, ...rows].join("\n"),
+      `\uFEFF${[header, ...rows].join("\n")}`,
       "text/csv;charset=utf-8",
     );
   };
@@ -621,12 +687,17 @@ export default function DashboardPortfolioPage() {
               </div>
               <div className="glass-card border border-white/10 p-4 rounded-xl">
                 <span className="text-[10px] font-black uppercase tracking-widest text-marble/60 block">
-                  15-Page Budget Verified
+                  15-Page Budget Verified &amp; Backed
                 </span>
                 <p className="text-2xl font-black text-ares-gold mt-1">
-                  {verifiedPagesCount}{" "}
+                  {backedVerifiedPagesCount}{" "}
                   <span className="text-xs font-bold text-marble/60">/ 15 Pages Ready</span>
                 </p>
+                {unbackedVerifiedPagesCount > 0 && (
+                  <p className="text-[11px] font-bold text-ares-gold mt-1">
+                    +{unbackedVerifiedPagesCount} verified without linked evidence
+                  </p>
+                )}
               </div>
               <div className="glass-card border border-white/10 p-4 rounded-xl">
                 <span className="text-[10px] font-black uppercase tracking-widest text-marble/60 block">
@@ -1285,7 +1356,10 @@ export default function DashboardPortfolioPage() {
                 </h2>
               </div>
               <span className="text-xs font-mono">
-                {awardsBackedCount}/7 Awards Backed • {verifiedPagesCount}/15 Pages Verified
+                {awardsBackedCount}/7 Awards Backed • {backedVerifiedPagesCount}/15 Pages Backed
+                {unbackedVerifiedPagesCount > 0
+                  ? ` (${unbackedVerifiedPagesCount} Unbacked)`
+                  : ""}
               </span>
             </div>
 
@@ -1309,11 +1383,20 @@ export default function DashboardPortfolioPage() {
                 15-Page Engineering Portfolio Index
               </h3>
               <ol className="grid grid-cols-2 gap-x-6 gap-y-1 text-xs">
-                {pages.map((p) => (
-                  <li key={p.pageNumber}>
-                    <strong>P{p.pageNumber}:</strong> {p.title} [{p.status.toUpperCase()}]
-                  </li>
-                ))}
+                {pages.map((p) => {
+                  const hasBackedArtifact = p.linkedArtifactIds.some((id) =>
+                    candidateById.has(id),
+                  );
+                  const printStatus =
+                    p.status === "verified" && !hasBackedArtifact
+                      ? "VERIFIED — UNBACKED"
+                      : p.status.toUpperCase();
+                  return (
+                    <li key={p.pageNumber}>
+                      <strong>P{p.pageNumber}:</strong> {p.title} [{printStatus}]
+                    </li>
+                  );
+                })}
               </ol>
             </div>
           </div>

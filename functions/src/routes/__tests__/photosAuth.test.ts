@@ -33,14 +33,31 @@ function mediaResponse(options: {
   ok?: boolean;
   status?: number;
   contentType?: string | null;
+  contentLength?: string | null;
   size?: number;
+  bytes?: Uint8Array;
 } = {}) {
   const contentType = options.contentType === undefined ? "image/jpeg" : options.contentType;
+  const payload = options.bytes ?? (() => {
+    const buf = new Uint8Array(Math.max(options.size ?? 16, 4));
+    buf[0] = 0xff;
+    buf[1] = 0xd8;
+    buf[2] = 0xff;
+    buf[3] = 0xe0;
+    return buf;
+  })();
   return {
     ok: options.ok ?? true,
     status: options.status ?? 200,
-    headers: { get: vi.fn().mockReturnValue(contentType) },
-    arrayBuffer: vi.fn().mockResolvedValue(new ArrayBuffer(options.size ?? 4)),
+    headers: {
+      get: vi.fn((header: string) => {
+        const lower = header.toLowerCase();
+        if (lower === "content-type") return contentType;
+        if (lower === "content-length") return options.contentLength ?? null;
+        return null;
+      }),
+    },
+    arrayBuffer: vi.fn().mockResolvedValue(Uint8Array.from(payload).buffer),
   } as unknown as Response;
 }
 
@@ -355,6 +372,23 @@ describe("Google Photos connection routes", () => {
     );
     expect(res.setHeader).toHaveBeenCalledWith("Content-Type", "image/jpeg");
     expect(res.setHeader).toHaveBeenCalledWith("Cache-Control", "private, max-age=300");
+    expect(res.setHeader).toHaveBeenCalledWith("X-Content-Type-Options", "nosniff");
+    expect(res.setHeader).toHaveBeenCalledWith("Content-Disposition", "inline");
+    expect(res.setHeader).toHaveBeenCalledWith("Content-Security-Policy", "default-src 'none'");
+    expect(res.send).toHaveBeenCalledWith(expect.any(Buffer));
+  });
+
+  it("allows valid GIF magic bytes through the media proxy", async () => {
+    const gifBytes = new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00]);
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(jsonResponse({
+        mediaItems: [{ id: "photo_gif", mediaFile: { baseUrl: "https://lh3.googleusercontent.com/anim.gif" } }],
+      }))
+      .mockResolvedValueOnce(mediaResponse({ contentType: "image/gif", bytes: gifBytes })));
+    await handler("/picker/media-proxy", "get")({
+      query: { sessionId: "session_1", itemId: "photo_gif" },
+    }, res, next);
+    expect(res.setHeader).toHaveBeenCalledWith("Content-Type", "image/gif");
     expect(res.send).toHaveBeenCalledWith(expect.any(Buffer));
   });
 
@@ -372,7 +406,10 @@ describe("Google Photos connection routes", () => {
 
   it.each([
     [mediaResponse({ ok: false, status: 403 }), 502, "HTTP 403"],
-    [mediaResponse({ contentType: "text/html" }), 502, "non-image"],
+    [mediaResponse({ contentType: "text/html" }), 502, "non-image or unsupported"],
+    [mediaResponse({ contentType: "image/svg+xml" }), 502, "non-image or unsupported"],
+    [mediaResponse({ contentType: "image/jpeg", bytes: new TextEncoder().encode("<svg xmlns='http://www.w3.org/2000/svg'></svg>") }), 502, "invalid image data"],
+    [mediaResponse({ contentLength: String((15 * 1024 * 1024) + 1) }), 413, "too large"],
     [mediaResponse({ size: (15 * 1024 * 1024) + 1 }), 413, "too large"],
   ])("rejects unsafe media proxy responses", async (response, status, message) => {
     vi.stubGlobal("fetch", vi.fn()

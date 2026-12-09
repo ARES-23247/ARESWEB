@@ -93,10 +93,10 @@ export default function EventRsvps({
   return (
     <div className="glass-card border border-white/10 p-6 rounded-2xl bg-black/20 space-y-6">
       <div>
-        <h3 className="text-lg font-black text-white uppercase tracking-tight font-heading flex items-center gap-2">
-          <Users size={16} className="text-ares-red" /> Team Sign-Ups
-        </h3>
-        <p className="text-[10px] text-marble/60 uppercase font-bold mt-1">Roster check-ins and commitments</p>
+        <h2 className="text-lg font-black text-white uppercase tracking-tight font-heading flex items-center gap-2">
+          <Users aria-hidden="true" size={16} className="text-ares-red" /> Team Sign-Ups
+        </h2>
+        <p className="text-[10px] text-marble/65 uppercase font-bold mt-1">Roster check-ins and commitments</p>
       </div>
 
       {isVerified ? (
@@ -121,9 +121,9 @@ export default function EventRsvps({
 
           {/* RSVP Status Form */}
           <form onSubmit={handleRsvpSubmit} className="space-y-4 pt-2">
-            <h4 className="text-[10px] font-black uppercase text-ares-gold tracking-widest">
+            <h3 className="text-[10px] font-black uppercase text-ares-gold tracking-widest">
               {mySignup ? "✓ Update RSVP details" : "+ Submit your RSVP"}
-            </h4>
+            </h3>
 
             {signupError && (
               <div className="p-3 bg-ares-red/10 border border-ares-red/20 text-ares-red-light text-xs rounded-lg flex items-center gap-1.5">
@@ -231,7 +231,7 @@ export default function EventRsvps({
                         setPinCode(e.target.value.replace(/\D/g, "").slice(0, 4))
                       }
                       placeholder="4-digit PIN"
-                      className="w-full flex-1 rounded border border-white/15 bg-black/60 px-2.5 py-1.5 font-mono text-xs tracking-widest text-white placeholder:font-sans placeholder:tracking-normal placeholder:text-marble/50 focus:border-ares-cyan focus:outline-none"
+                      className="w-full flex-1 rounded border border-white/15 bg-black/60 px-2.5 py-1.5 font-mono text-xs tracking-widest text-white placeholder:font-sans placeholder:tracking-normal placeholder:text-marble/60 focus:border-ares-cyan focus:outline-none"
                     />
                     <button
                       type="submit"
@@ -258,7 +258,7 @@ export default function EventRsvps({
 
           {/* RSVP List Table */}
           <div className="space-y-3 pt-4 border-t border-white/5">
-            <h4 className="text-[10px] font-black uppercase text-marble/60 tracking-wider">RSVP List</h4>
+            <h3 className="text-[10px] font-black uppercase text-marble/65 tracking-wider">RSVP List</h3>
             {signupsError ? (
               <p role="alert" className="text-[10px] text-ares-gold font-mono">{signupsError}</p>
             ) : signups.length === 0 ? (
@@ -279,14 +279,14 @@ export default function EventRsvps({
                           }
                           onClick={() => handleToggleAttendance(entry.userId, entry.attended)}
                           className={`shrink-0 transition-colors focus-visible:ring-2 focus-visible:ring-ares-cyan ${
-                            entry.attended ? "text-ares-gold" : "text-white/10 hover:text-white/30"
+                            entry.attended ? "text-ares-gold" : "text-marble/60 hover:text-marble/85"
                           }`}
                         >
-                          {entry.attended ? <CheckCircle2 size={15} /> : <Circle size={15} />}
+                          {entry.attended ? <CheckCircle2 aria-hidden="true" size={15} /> : <Circle aria-hidden="true" size={15} />}
                         </button>
                       ) : (
-                        <div className={`shrink-0 ${entry.attended ? "text-ares-gold" : "text-white/10"}`}>
-                          {entry.attended ? <CheckCircle2 size={15} /> : <Circle size={15} />}
+                        <div className={`shrink-0 ${entry.attended ? "text-ares-gold" : "text-marble/60"}`}>
+                          {entry.attended ? <CheckCircle2 aria-hidden="true" size={15} /> : <Circle aria-hidden="true" size={15} />}
                         </div>
                       )}
                       <div className="overflow-hidden">
@@ -297,7 +297,7 @@ export default function EventRsvps({
                           <span className="text-[9px] text-ares-gold truncate block font-medium">Brings: {entry.bringing}</span>
                         )}
                         {entry.notes && (
-                          <span className="text-[8px] text-marble/50 block truncate font-mono">{entry.notes}</span>
+                          <span className="text-[8px] text-marble/65 block truncate font-mono">{entry.notes}</span>
                         )}
                       </div>
                     </div>
@@ -315,8 +315,8 @@ export default function EventRsvps({
       ) : (
         <div className="text-center p-6 border border-white/5 bg-black/30 rounded-xl">
           <ShieldIconContainer />
-          <h4 className="text-xs font-extrabold uppercase text-white mt-3">Verified Clearance Required</h4>
-          <p className="text-[10px] text-marble/50 leading-relaxed mt-2">
+          <h3 className="text-xs font-extrabold uppercase text-white mt-3">Verified Clearance Required</h3>
+          <p className="text-[10px] text-marble/65 leading-relaxed mt-2">
             Access to event rosters and RSVP actions is restricted to authorized team members.
           </p>
           <Link

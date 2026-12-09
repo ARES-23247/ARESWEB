@@ -21,9 +21,10 @@ describe("DocsSidebar mobile accessibility", () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
-  it("only exposes modal semantics while open and restores focus on Escape", async () => {
-    render(
+  it("portals modal drawer with clickable backdrop, isolates page landmarks, and restores focus on Escape", async () => {
+    const { container } = render(
       <MemoryRouter>
+        <header data-testid="site-header">Site Header</header>
         <div>
           <DocsSidebar
             groupedDocs={[]}
@@ -40,6 +41,7 @@ describe("DocsSidebar mobile accessibility", () => {
     const trigger = screen.getByRole("button", {
       name: "Open documentation navigation",
     });
+    expect(trigger).toHaveAttribute("type", "button");
     const sidebar = document.getElementById("documentation-sidebar");
     expect(sidebar).toHaveAttribute("aria-hidden", "true");
     expect(sidebar).not.toHaveAttribute("role", "dialog");
@@ -51,25 +53,33 @@ describe("DocsSidebar mobile accessibility", () => {
       name: "Documentation navigation",
     });
     expect(dialog).toHaveAttribute("aria-modal", "true");
-    expect(screen.getByTestId("lesson-content")).toHaveAttribute(
-      "aria-hidden",
-      "true",
-    );
-    expect(screen.getByTestId("lesson-content")).toHaveProperty("inert", true);
+    // Background container holding <header> and <main> is isolated via document.body portal siblings.
+    expect(container).toHaveAttribute("aria-hidden", "true");
+    expect(container).toHaveProperty("inert", true);
+    // Backdrop inside the portal remains clickable (not inert).
+    const portal = document.querySelector("[data-docs-sidebar-portal]");
+    expect(portal).not.toBeNull();
+    const backdrop = portal!.querySelector('button[aria-label="Close documentation navigation"][tabindex="-1"]');
+    expect(backdrop).not.toBeNull();
+    expect(backdrop).not.toHaveProperty("inert", true);
     await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
 
     fireEvent.keyDown(document, { key: "Escape" });
 
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-      expect(trigger).toHaveFocus();
+      expect(screen.getByRole("button", { name: "Open documentation navigation" })).toHaveFocus();
     });
-    expect(screen.getByTestId("lesson-content")).not.toHaveAttribute(
-      "aria-hidden",
-    );
-    expect(screen.getByTestId("lesson-content")).not.toHaveProperty(
-      "inert",
-      true,
-    );
+    expect(container).not.toHaveAttribute("aria-hidden");
+    expect(container).not.toHaveProperty("inert", true);
+
+    // Clicking the backdrop also closes the drawer cleanly.
+    fireEvent.click(screen.getByRole("button", { name: "Open documentation navigation" }));
+    const reopenedPortal = document.querySelector("[data-docs-sidebar-portal]")!;
+    const reopenedBackdrop = reopenedPortal.querySelector('button[aria-label="Close documentation navigation"][tabindex="-1"]')!;
+    fireEvent.click(reopenedBackdrop);
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
   });
 });

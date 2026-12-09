@@ -191,4 +191,79 @@ describe("useGooglePhotosSync", () => {
     expect(result.current.pickerBusy).toBe(false);
     expect(onError).toHaveBeenCalledWith(expect.stringContaining("unavailable"));
   });
+
+  it("prevents overlapping picker poll requests and stops updates after unmount", async () => {
+    let poll: (() => Promise<void>) | undefined;
+    let resolvePoll!: (res: Response) => void;
+    let pollCalls = 0;
+
+    const popup = {
+      close: vi.fn(),
+      location: { href: "about:blank" },
+    } as unknown as Window;
+    vi.spyOn(window, "open").mockReturnValue(popup);
+
+    vi.mocked(authenticatedFetch).mockImplementation((input, init) => {
+      const url = String(input);
+      if (url === "/api/photos/auth/status") {
+        return Promise.resolve(new Response(JSON.stringify(connection), { status: 200 }));
+      }
+      if (url === "/api/photos/picker" && init?.method === "POST") {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              sessionId: "picker-2",
+              pickerUri: "https://photos.google.com/picker/session-2",
+            }),
+            { status: 200 },
+          ),
+        );
+      }
+      if (url === "/api/photos/picker/picker-2") {
+        pollCalls += 1;
+        return new Promise<Response>((res) => {
+          resolvePoll = res;
+        });
+      }
+      return Promise.resolve(new Response(JSON.stringify({}), { status: 200 }));
+    });
+
+    const loadPhotos = vi.fn().mockResolvedValue(undefined);
+    const loadAlbums = vi.fn().mockResolvedValue(undefined);
+    const onError = vi.fn();
+    const stableAlbums = [album];
+
+    const { result, unmount } = renderHook(() =>
+      useGooglePhotosSync({
+        canManage: true,
+        albums: stableAlbums,
+        loadPhotos,
+        loadAlbums,
+        onError,
+      }),
+    );
+
+    await waitFor(() => expect(result.current.connection).toEqual(connection));
+    vi.spyOn(window, "setInterval").mockImplementation((handler) => {
+      poll = handler as () => Promise<void>;
+      return 42 as unknown as ReturnType<typeof window.setInterval>;
+    });
+
+    await act(async () => {
+      await result.current.startPicker();
+    });
+
+    // Fire two overlapping ticks — second must be ignored while first is in flight
+    void poll?.();
+    void poll?.();
+    expect(pollCalls).toBe(1);
+
+    // Unmount before poll resolves — resolving after unmount must not throw or fetch items
+    unmount();
+    resolvePoll(new Response(JSON.stringify({ mediaItemsSet: true }), { status: 200 }));
+    await Promise.resolve();
+    expect(
+      vi.mocked(authenticatedFetch).mock.calls.some(([url]) => String(url).endsWith("/items")),
+    ).toBe(false);
+  });
 });

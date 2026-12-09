@@ -1,4 +1,3 @@
-import React from 'react';
 import { useRiskGame } from './hooks/useRiskGame';
 import { PLAYER_COLORS, CONTINENTS, DEFAULT_PLAYERS } from './constants';
 import { canAttack, canReinforce } from './utils/gameLogic';

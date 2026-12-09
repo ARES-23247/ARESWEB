@@ -1,4 +1,3 @@
-import React from "react";
 import { User, Info } from "lucide-react";
 
 interface SafetyTabProps {

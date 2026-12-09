@@ -23,15 +23,19 @@ const authState = vi.hoisted(() => ({
 
 function makeQuery(name: keyof typeof mockCollections) {
   const filters: Array<{ field: string; op: string; value: unknown }> = [];
+  let maxDocs: number | undefined;
   const chain = {
     where: vi.fn((field: string, op: string, value: unknown) => {
       filters.push({ field, op, value });
       return chain;
     }),
     orderBy: vi.fn(() => chain),
-    limit: vi.fn(() => chain),
+    limit: vi.fn((n: number) => {
+      maxDocs = n;
+      return chain;
+    }),
     get: vi.fn(async () => {
-      const entries = Object.entries(mockCollections[name] ?? {}).filter(([, data]) =>
+      let entries = Object.entries(mockCollections[name] ?? {}).filter(([, data]) =>
         filters.every((f) => {
           if (f.op === "==") return data[f.field] === f.value;
           if (f.op === "in" && Array.isArray(f.value)) {
@@ -40,6 +44,7 @@ function makeQuery(name: keyof typeof mockCollections) {
           return true;
         }),
       );
+      if (maxDocs !== undefined) entries = entries.slice(0, maxDocs);
       return {
         empty: entries.length === 0,
         docs: entries.map(([id, data]) => ({
@@ -338,5 +343,56 @@ describe("Phase 3 — Engineering Portfolio & FTC Award Evidence Hub API", () =>
     authState.role = "unverified";
     const forbidden = await httpReq(app, "GET", "/api/content-admin/portfolio/2026-2027");
     expect(forbidden.status).toBe(403);
+  });
+
+  it("falls back to doc.id for blog post links missing slug and resolves linked artifacts past recent query caps", async () => {
+    mockCollections.posts = {
+      post_no_slug: {
+        title: "Slugless Post",
+        status: "published",
+        isDeleted: 0,
+        createdAt: "2026-10-10T00:00:00.000Z",
+      },
+    };
+    const robots: DocMap = {};
+    for (let i = 0; i < 45; i += 1) {
+      robots[`robot_${String(i).padStart(2, "0")}`] = {
+        name: `Bot ${i}`,
+        season: "2026-2027",
+        isDeleted: 0,
+        createdAt: `2026-10-${String((i % 28) + 1).padStart(2, "0")}T00:00:00.000Z`,
+      };
+    }
+    mockCollections.robots = robots;
+    mockCollections.portfolio_workspaces = {
+      "2026-2027": {
+        seasonKey: "2026-2027",
+        awards: [
+          {
+            awardId: "design",
+            claimSummary: "Backed by robot_44 past the 40-doc candidate cap.",
+            linkedArtifactIds: ["robot:robot_44", "post:post_no_slug"],
+          },
+        ],
+        pages: [],
+      },
+    };
+
+    const app = buildApp();
+    const getRes = await httpReq(app, "GET", "/api/content-admin/portfolio/2026-2027");
+    expect(getRes.status).toBe(200);
+    const postCandidate = getRes.body.candidates.find(
+      (c: { id: string }) => c.id === "post:post_no_slug",
+    );
+    expect(postCandidate?.href).toBe("/blog/post_no_slug");
+    const overflowRobot = getRes.body.candidates.find(
+      (c: { id: string }) => c.id === "robot:robot_44",
+    );
+    expect(overflowRobot).toBeDefined();
+    const designAward = getRes.body.workspace.awards.find(
+      (a: { awardId: string }) => a.awardId === "design",
+    );
+    expect(designAward.verifiedArtifactCount).toBe(2);
+    expect(designAward.needsEvidence).toBe(false);
   });
 });

@@ -136,6 +136,32 @@ describe("conservative affected-area selection", () => {
     );
     expect(biobuzzPlan.areas).toEqual(["arcade", "biobuzz"]);
     expect(biobuzzPlan.needsGameContainer).toBe(false);
+    expect(biobuzzPlan.needsBiobuzzContainer).toBe(true);
+    const extendedE2eInventory = [
+      ...inventory,
+      "e2e/pwa.spec.ts",
+      "e2e/buzzle.spec.ts",
+      "e2e/video-embed.spec.ts",
+      "e2e/store.spec.ts",
+      "e2e/championship.spec.ts",
+    ];
+    expect(
+      selectAreas(manifest, ["packages/buzzle/data/buzzle-words.txt"], extendedE2eInventory).e2e,
+    ).toContain("e2e/pwa.spec.ts");
+    expect(
+      selectAreas(manifest, ["src/app/academy/playground/page.tsx"], extendedE2eInventory).e2e,
+    ).toContain("e2e/public-routes.spec.ts");
+    const blogPlan = selectAreas(
+      manifest,
+      ["src/app/blog/[slug]/page.tsx"],
+      extendedE2eInventory,
+    );
+    expect(blogPlan.e2e).toEqual(
+      expect.arrayContaining(["e2e/video-embed.spec.ts", "e2e/editor.spec.ts"]),
+    );
+    expect(
+      selectAreas(manifest, ["src/app/finance/page.tsx"], extendedE2eInventory).e2e,
+    ).toContain("e2e/public-routes.spec.ts");
     expect(
       selectAreas(
         manifest,
@@ -287,7 +313,7 @@ describe("conservative affected-area selection", () => {
       );
       expect(JSON.parse(readFileSync(output, "utf8")).mode).toBe("enforce");
       expect(readFileSync(ghOutput, "utf8")).toBe(
-        "full=false\nneeds_game_container=true\n",
+        "full=false\nneeds_game_container=true\nneeds_biobuzz_container=false\n",
       );
       expect(execute).not.toHaveBeenCalled();
 

@@ -112,15 +112,15 @@ h1, h2, h3, h4, .font-heading {
     transform: translateY(-1px);
     box-shadow: 0 10px 15px -3px rgba(192, 0, 0, 0.3);
   }
-
-  .clipped-button:hover:not([class*="hover:bg-"]),
-  .clipped-button-sm:hover:not([class*="hover:bg-"]) {
-    background: var(--ares-bronze);
-    border-color: var(--ares-red);
-  }
 }
 
-/* Accessibility: Unlayered so dark foreground overrides @layer utilities text-white on bright bronze hover fills (WCAG AA 6.58:1) */
+/* Accessibility: Unlayered so bronze hover fill and dark foreground override @layer utilities bg-ares-red and text-white (WCAG AA 6.58:1) */
+.clipped-button:hover:not([class*="hover:bg-"]),
+.clipped-button-sm:hover:not([class*="hover:bg-"]) {
+  background: var(--ares-bronze);
+  border-color: var(--ares-red);
+}
+
 .clipped-button:hover:not([class*="hover:bg-"]):not([class*="hover:text-"]),
 .clipped-button-sm:hover:not([class*="hover:bg-"]):not([class*="hover:text-"]) {
   color: var(--ares-on-bright-accent);
@@ -315,6 +315,19 @@ select option {
     display: none !important;
   }
 
+  body:has(.outreach-report-print) :has(.outreach-report-print),
+  body:has(.tournament-match-print) :has(.tournament-match-print),
+  body:has(.ares-print-sheet) :has(.ares-print-sheet) {
+    background: transparent !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    min-height: 0 !important;
+    max-width: none !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+
   body:has(.outreach-report-print) .outreach-report-print,
   body:has(.tournament-match-print) .tournament-match-print,
   body:has(.ares-print-sheet) .ares-print-sheet {
@@ -326,5 +339,6 @@ select option {
     max-height: none !important;
     overflow: visible !important;
     margin: 0 !important;
+    box-shadow: none !important;
   }
 }

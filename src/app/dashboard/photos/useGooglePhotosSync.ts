@@ -62,20 +62,26 @@ export function useGooglePhotosSync({
 
   useEffect(() => {
     if (!pickerSession) return;
+    let cancelled = false;
+    let pollInFlight = false;
     const poll = window.setInterval(async () => {
+      if (cancelled || pollInFlight) return;
+      pollInFlight = true;
       try {
         const response = await authenticatedFetch(
           `/api/photos/picker/${pickerSession}`,
         );
+        if (cancelled) return;
         if (!response.ok) {
           throw await apiFailure(response, "Picker status could not load.");
         }
         const status = (await response.json()) as { mediaItemsSet: boolean };
-        if (!status.mediaItemsSet) return;
+        if (cancelled || !status.mediaItemsSet) return;
         window.clearInterval(poll);
         const itemsResponse = await authenticatedFetch(
           `/api/photos/picker/${pickerSession}/items`,
         );
+        if (cancelled) return;
         if (!itemsResponse.ok) {
           throw await apiFailure(
             itemsResponse,
@@ -86,16 +92,24 @@ export function useGooglePhotosSync({
           mediaItems: GooglePickerItem[];
           count: number;
         };
+        if (cancelled) return;
         setPickerItems(payload.mediaItems);
         setPickerStatus(
           `${payload.count} photo${payload.count === 1 ? "" : "s"} selected from the team account.`,
         );
       } catch (cause) {
         window.clearInterval(poll);
-        onError(cause instanceof Error ? cause.message : String(cause));
+        if (!cancelled) {
+          onError(cause instanceof Error ? cause.message : String(cause));
+        }
+      } finally {
+        pollInFlight = false;
       }
     }, 3000);
-    return () => window.clearInterval(poll);
+    return () => {
+      cancelled = true;
+      window.clearInterval(poll);
+    };
   }, [onError, pickerSession]);
 
   const startPicker = async () => {

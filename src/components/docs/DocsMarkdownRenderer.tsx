@@ -17,8 +17,9 @@ const InteractiveTutorial = lazy(() => import("../InteractiveTutorial"));
 
 function SimLoader() {
   return (
-    <div className="flex justify-center items-center py-8">
-      <div className="w-8 h-8 border-4 border-ares-red/30 border-t-ares-red rounded-full animate-spin" />
+    <div role="status" aria-live="polite" className="flex justify-center items-center py-8">
+      <div aria-hidden="true" className="w-8 h-8 border-4 border-ares-red/30 border-t-ares-red rounded-full animate-spin" />
+      <span className="sr-only">Loading interactive simulation...</span>
     </div>
   );
 }

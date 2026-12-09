@@ -2,6 +2,20 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import tasksRouter from "../tasks";
 import { sendZulipMessage } from "../../lib/zulip";
 
+const { mockProfileGet } = vi.hoisted(() => ({
+  mockProfileGet: vi.fn().mockResolvedValue({ exists: false, data: () => undefined }),
+}));
+
+vi.mock("../../lib/firebase-admin", () => ({
+  adminDb: {
+    collection: vi.fn(() => ({
+      doc: vi.fn(() => ({
+        get: mockProfileGet,
+      })),
+    })),
+  },
+}));
+
 vi.mock("../../middleware/auth", () => ({
   ensureTeamMember: (_req: unknown, _res: unknown, next: () => unknown) => next(),
 }));
@@ -82,6 +96,29 @@ describe("Tasks Router Backend Endpoints", () => {
           message: "Comment forwarded to Zulip."
         })
       );
+    });
+
+    it("resolves and escapes the member nickname from user_profiles while rejecting email-shaped nicknames", async () => {
+      mockProfileGet.mockResolvedValueOnce({
+        exists: true,
+        data: () => ({ nickname: "Circuit_[Lead](https://evil.test)" }),
+      });
+      req.body = { taskId: "123", content: "Updated PID gains." };
+
+      await invokeRoute("/comment", "post");
+      const sent = vi.mocked(sendZulipMessage).mock.calls[0]?.[2] ?? "";
+      expect(sent).toContain("Circuit\\_\\[Lead\\]\\(https://evil\\.test\\)");
+      expect(sent).not.toContain("[Lead](https://evil.test)");
+
+      vi.mocked(sendZulipMessage).mockClear();
+      mockProfileGet.mockResolvedValueOnce({
+        exists: true,
+        data: () => ({ nickname: "student@aresfirst.org" }),
+      });
+      await invokeRoute("/comment", "post");
+      const fallbackSent = vi.mocked(sendZulipMessage).mock.calls[0]?.[2] ?? "";
+      expect(fallbackSent).toContain("**ARES Team Member**");
+      expect(fallbackSent).not.toContain("student@aresfirst.org");
     });
 
     it("neutralizes nested mentions in task comments and rejects mention-only comments", async () => {

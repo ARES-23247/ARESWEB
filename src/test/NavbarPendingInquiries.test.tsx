@@ -44,7 +44,10 @@ describe("Navbar pending inquiry status", () => {
       "/api/inquiries/pending-exists",
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     ));
-    expect(await screen.findByLabelText("Pending inquiries")).toBeInTheDocument();
+    const srBadge = await screen.findByText("Pending inquiries");
+    expect(srBadge).toBeInTheDocument();
+    expect(srBadge).toHaveClass("sr-only");
+    expect(screen.queryByLabelText("Pending inquiries")).not.toBeInTheDocument();
   });
 
   it("does not request administrative inquiry status for mentors", async () => {
@@ -52,7 +55,7 @@ describe("Navbar pending inquiry status", () => {
     renderNavbar();
 
     await waitFor(() => expect(mocks.authenticatedFetch).not.toHaveBeenCalled());
-    expect(screen.queryByLabelText("Pending inquiries")).not.toBeInTheDocument();
+    expect(screen.queryByText("Pending inquiries")).not.toBeInTheDocument();
   });
 
   it("shows an honest unavailable state instead of treating a failure as zero", async () => {
@@ -66,6 +69,6 @@ describe("Navbar pending inquiry status", () => {
     expect(await screen.findByLabelText(
       "Pending inquiry status unavailable: HTTP 503: Service Unavailable",
     )).toBeInTheDocument();
-    expect(screen.queryByLabelText("Pending inquiries")).not.toBeInTheDocument();
+    expect(screen.queryByText("Pending inquiries")).not.toBeInTheDocument();
   });
 });

@@ -1,4 +1,3 @@
-import React from "react";
 import RevisionHistoryTable from "@/components/RevisionHistoryTable";
 import { EventRevision } from "./EventEditorDrawer";
 

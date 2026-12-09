@@ -382,7 +382,7 @@ export default function TournamentsFeedPage() {
               placeholder="Search by name or location..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-white/5 border border-white/10 rounded-lg pl-10 pr-4 py-2.5 text-xs text-white placeholder-marble/45 focus:outline-none focus:border-ares-red transition-all"
+              className="w-full bg-white/5 border border-white/10 rounded-lg pl-10 pr-4 py-2.5 text-xs text-white placeholder-marble/60 focus:outline-none focus:border-ares-red transition-all"
             />
           </div>
         </section>
@@ -401,8 +401,8 @@ export default function TournamentsFeedPage() {
           />
         )}
         {dataLoading ? (
-          <div className="flex flex-col items-center justify-center py-20 text-marble/55">
-            <div className="w-8 h-8 border-2 border-ares-red/35 border-t-ares-red rounded-full animate-spin mb-4" />
+          <div role="status" aria-live="polite" className="flex flex-col items-center justify-center py-20 text-marble/65">
+            <div aria-hidden="true" className="w-8 h-8 border-2 border-ares-red/35 border-t-ares-red rounded-full animate-spin mb-4" />
             <span className="text-xs uppercase tracking-widest font-black">
               Loading Tournament Data...
             </span>
@@ -415,10 +415,10 @@ export default function TournamentsFeedPage() {
               size={48}
               aria-hidden="true"
             />
-            <h3 className="text-lg font-bold text-white uppercase">
+            <h2 className="text-lg font-bold text-white uppercase">
               No Tournament Records Yet
-            </h3>
-            <p className="text-xs text-marble/55 mt-1">
+            </h2>
+            <p className="text-xs text-marble/65 mt-1">
               A coach or administrator can publish the first tournament from the
               dashboard.
             </p>
@@ -430,10 +430,10 @@ export default function TournamentsFeedPage() {
               size={48}
               aria-hidden="true"
             />
-            <h3 className="text-lg font-bold text-white uppercase">
+            <h2 className="text-lg font-bold text-white uppercase">
               No Matches for These Filters
-            </h3>
-            <p className="text-xs text-marble/55 mt-1">
+            </h2>
+            <p className="text-xs text-marble/65 mt-1">
               Try a different status or clear the search field.
             </p>
           </div>
@@ -468,9 +468,9 @@ export default function TournamentsFeedPage() {
                     </span>
                   </div>
 
-                  <h3 className="text-xl font-bold uppercase tracking-tight text-white mb-2 group-hover:text-ares-gold transition-colors font-heading">
+                  <h2 className="text-xl font-bold uppercase tracking-tight text-white mb-2 group-hover:text-ares-gold transition-colors font-heading">
                     {t.name}
-                  </h3>
+                  </h2>
 
                   {(t.seasonName || t.challengeName) && (
                     <p className="mb-2 text-[10px] font-black uppercase tracking-widest text-ares-gold/85">

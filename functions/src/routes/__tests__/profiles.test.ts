@@ -1030,6 +1030,32 @@ describe("Profiles Router Backend Endpoints", () => {
       expect(res.json).toHaveBeenCalledWith({ success: true });
     });
 
+    it("persists normalized lowercase emails even when mixed case reaches the invite handler", async () => {
+      req.body = {
+        email: "Mixed.Case@Example.ORG",
+        name: "Mixed Case",
+        role: "member",
+        memberType: "student",
+      };
+      req.user = {
+        uid: "admin_uid",
+        email: "admin@aresfirst.org",
+        email_verified: true,
+      };
+      const collectionRef = adminDb.collection("") as any;
+      vi.mocked(collectionRef.where().get).mockResolvedValueOnce({ empty: true, docs: [] });
+
+      await getHandler("/admin/users/invite", "post")(req, res, next);
+
+      const batch = vi.mocked(adminDb.batch).mock.results[0].value;
+      expect(batch.set).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          email: "mixed.case@example.org",
+        }),
+      );
+    });
+
     it("rejects a duplicate invitation", async () => {
       req.body = {
         email: "existing@example.org",
@@ -1142,6 +1168,31 @@ describe("Profiles Router Backend Endpoints", () => {
       );
       expect(next).toHaveBeenLastCalledWith(
         expect.objectContaining({ status: 404 }),
+      );
+      expect(adminDb.batch).not.toHaveBeenCalled();
+    });
+
+    it("rejects permission updates on archived accounts with 409", async () => {
+      req.params = { userId: "archived_uid" };
+      req.body = { role: "mentor", memberType: "mentor" };
+      req.user = {
+        uid: "admin_uid",
+        email: "admin@aresfirst.org",
+        email_verified: true,
+      };
+      vi.mocked(adminDb.collection("").doc("").get).mockResolvedValueOnce({
+        exists: true,
+        data: () => ({ role: "unverified", isDeleted: 1 }),
+      } as any);
+
+      await getHandler("/admin/users/:userId/permissions", "patch")(
+        req,
+        res,
+        next,
+      );
+
+      expect(next).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 409 }),
       );
       expect(adminDb.batch).not.toHaveBeenCalled();
     });

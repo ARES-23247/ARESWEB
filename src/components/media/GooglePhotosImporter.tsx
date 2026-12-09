@@ -1,5 +1,5 @@
 import { logger } from "@/utils/logger";
-import React, { useCallback, useState, useEffect } from "react";
+import { useCallback, useState, useEffect } from "react";
 import { authenticatedFetch } from "@/lib/api";
 
 interface GooglePhotosImporterProps {

@@ -4,6 +4,13 @@ import type {
   TournamentPitState,
 } from "@/types/tournament";
 
+export type PitStateOutboxPayload = Pick<
+  TournamentPitState,
+  "checklists" | "batteries" | "triageItems"
+> & {
+  expectedUpdatedAt?: string | null;
+};
+
 export type PitOutboxMutation =
   | {
       id: string;
@@ -23,7 +30,7 @@ export type PitOutboxMutation =
       id: string;
       tournamentId: string;
       kind: "pit_state";
-      payload: Pick<TournamentPitState, "checklists" | "batteries" | "triageItems">;
+      payload: PitStateOutboxPayload;
       queuedAt: string;
     };
 
@@ -43,6 +50,11 @@ export function isAuthExpiredOutboxError(error: unknown): boolean {
   return (error as { status?: unknown }).status === 401;
 }
 
+export function isConflictOutboxError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  return (error as { status?: unknown }).status === 409;
+}
+
 export function isPermanentOutboxError(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;
   const status = (error as { status?: unknown }).status;
@@ -56,9 +68,11 @@ export function isPermanentOutboxError(error: unknown): boolean {
   );
 }
 
-function storageKey(tournamentId: string, uid?: string | null): string {
-  const safeUid = typeof uid === "string" && uid.trim() ? uid.trim() : "anon";
-  return `${STORAGE_KEY_PREFIX}${tournamentId}:${safeUid}`;
+function storageKey(tournamentId: string, uid?: string | null): string | null {
+  const safeTournamentId = tournamentId.trim();
+  const safeUid = typeof uid === "string" ? uid.trim() : "";
+  if (!safeTournamentId || !safeUid) return null;
+  return `${STORAGE_KEY_PREFIX}${safeTournamentId}:${safeUid}`;
 }
 
 export function generateOutboxId(prefix = "sub"): string {
@@ -89,9 +103,11 @@ export function listTournamentOutbox(
   tournamentId: string,
   uid?: string | null,
 ): PitOutboxMutation[] {
-  if (typeof window === "undefined" || !tournamentId) return [];
+  if (typeof window === "undefined") return [];
+  const key = storageKey(tournamentId, uid);
+  if (!key) return [];
   try {
-    const raw = window.localStorage.getItem(storageKey(tournamentId, uid));
+    const raw = window.localStorage.getItem(key);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -103,31 +119,35 @@ export function listTournamentOutbox(
   }
 }
 
-function notifyOutboxChanged(tournamentId: string): void {
+function notifyOutboxChanged(
+  tournamentId: string,
+  flushedKinds?: Array<PitOutboxMutation["kind"]>,
+): void {
   if (typeof window === "undefined") return;
-  window.dispatchEvent(
-    new CustomEvent(PIT_OUTBOX_CHANGED_EVENT, { detail: { tournamentId } }),
-  );
+  const detail =
+    flushedKinds && flushedKinds.length > 0
+      ? { tournamentId, flushedKinds }
+      : { tournamentId };
+  window.dispatchEvent(new CustomEvent(PIT_OUTBOX_CHANGED_EVENT, { detail }));
 }
 
 function writeTournamentOutbox(
   tournamentId: string,
   items: PitOutboxMutation[],
   uid?: string | null,
+  flushedKinds?: Array<PitOutboxMutation["kind"]>,
 ): void {
-  if (typeof window === "undefined" || !tournamentId) return;
+  if (typeof window === "undefined") return;
   const key = storageKey(tournamentId, uid);
+  if (!key) return;
   if (items.length === 0) {
     window.localStorage.removeItem(key);
-    notifyOutboxChanged(tournamentId);
+    notifyOutboxChanged(tournamentId, flushedKinds);
     return;
   }
   try {
-    window.localStorage.setItem(
-      key,
-      JSON.stringify(items),
-    );
-    notifyOutboxChanged(tournamentId);
+    window.localStorage.setItem(key, JSON.stringify(items));
+    notifyOutboxChanged(tournamentId, flushedKinds);
   } catch {
     throw new PitOutboxQuotaError();
   }
@@ -163,13 +183,16 @@ export type PitOutboxEnqueueInput =
       id?: string;
       tournamentId: string;
       kind: "pit_state";
-      payload: Pick<TournamentPitState, "checklists" | "batteries" | "triageItems">;
+      payload: PitStateOutboxPayload;
     };
 
 export function enqueueTournamentMutation(
   mutation: PitOutboxEnqueueInput,
   uid?: string | null,
 ): PitOutboxMutation[] {
+  if (!storageKey(mutation.tournamentId, uid)) {
+    throw new Error("An authenticated user UID is required to queue offline tournament mutations.");
+  }
   const existing = listTournamentOutbox(mutation.tournamentId, uid);
   const id = mutation.id ?? generateOutboxId(mutation.kind);
   const queuedAt = new Date().toISOString();
@@ -207,13 +230,14 @@ export interface OutboxFlushHandlers {
   submitStand: (tournamentId: string, payload: StandScoutingWriteInput) => Promise<unknown>;
   savePitState: (
     tournamentId: string,
-    payload: Pick<TournamentPitState, "checklists" | "batteries" | "triageItems">,
+    payload: PitStateOutboxPayload,
   ) => Promise<unknown>;
 }
 
 export interface OutboxRejectedItem {
   item: PitOutboxMutation;
   message: string;
+  status?: number;
 }
 
 export interface OutboxFlushResult {
@@ -237,11 +261,13 @@ async function executeOutboxFlush(
 
   let flushed = 0;
   let authExpired = false;
+  const flushedKinds = new Set<PitOutboxMutation["kind"]>();
   const handledById = new Map<string, string>();
   const retryable: PitOutboxMutation[] = [];
   const rejected: OutboxRejectedItem[] = [];
 
-  for (const item of queue) {
+  for (let index = 0; index < queue.length; index += 1) {
+    const item = queue[index]!;
     try {
       if (item.kind === "pit_scouting") {
         await handlers.submitPit(tournamentId, item.payload);
@@ -254,22 +280,33 @@ async function executeOutboxFlush(
         await handlers.savePitState(tournamentId, item.payload);
       }
       flushed += 1;
+      flushedKinds.add(item.kind);
       handledById.set(item.id, item.queuedAt);
     } catch (err) {
-      if (isAuthExpiredOutboxError(err)) {
-        authExpired = true;
+      if (isPermanentOutboxError(err)) {
         handledById.set(item.id, item.queuedAt);
-        retryable.push(item);
-      } else if (isPermanentOutboxError(err)) {
-        handledById.set(item.id, item.queuedAt);
+        const status =
+          err && typeof err === "object" && typeof (err as { status?: unknown }).status === "number"
+            ? (err as { status: number }).status
+            : undefined;
         rejected.push({
           item,
           message: err instanceof Error ? err.message : "Rejected by server",
+          ...(status !== undefined ? { status } : {}),
         });
-      } else {
-        handledById.set(item.id, item.queuedAt);
-        retryable.push(item);
+        continue;
       }
+      if (isAuthExpiredOutboxError(err)) {
+        authExpired = true;
+      }
+      // Short-circuit remaining queued items on 401 or offline/transient failure so
+      // a deep offline queue does not fire up to 60 redundant failing requests.
+      for (let rest = index; rest < queue.length; rest += 1) {
+        const pendingItem = queue[rest]!;
+        handledById.set(pendingItem.id, pendingItem.queuedAt);
+        retryable.push(pendingItem);
+      }
+      break;
     }
   }
 
@@ -295,7 +332,12 @@ async function executeOutboxFlush(
   });
 
   const remaining = [...mergedRetryable, ...addedDuringFlush];
-  writeTournamentOutbox(tournamentId, remaining, uid);
+  writeTournamentOutbox(
+    tournamentId,
+    remaining,
+    uid,
+    flushedKinds.size > 0 ? Array.from(flushedKinds) : undefined,
+  );
   return { flushed, remaining, rejected, authExpired };
 }
 
@@ -305,6 +347,14 @@ export function flushTournamentOutbox(
   uid?: string | null,
 ): Promise<OutboxFlushResult> {
   const key = storageKey(tournamentId, uid);
+  if (!key) {
+    return Promise.resolve({
+      flushed: 0,
+      remaining: [],
+      rejected: [],
+      authExpired: false,
+    });
+  }
   const existing = inFlightFlushes.get(key);
   if (existing) {
     return existing;

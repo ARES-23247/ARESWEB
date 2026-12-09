@@ -43,7 +43,7 @@ export default function TournamentMatchPrintDialog({
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[120] bg-black/85 backdrop-blur-sm print:hidden" />
         <Dialog.Content className="tournament-match-print fixed left-1/2 top-1/2 z-[121] flex max-h-[92vh] w-[calc(100%-2rem)] max-w-5xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-white/15 bg-obsidian text-marble shadow-2xl focus:outline-none print:static print:max-h-none print:w-full print:max-w-none print:translate-x-0 print:translate-y-0 print:overflow-visible print:border-none print:bg-white print:text-black print:shadow-none">
-          <header className="flex items-start justify-between gap-4 border-b border-white/10 bg-zinc-900/60 px-5 py-4 print:hidden">
+          <header className="flex items-start justify-between gap-4 border-b border-white/10 bg-app-surface px-5 py-4 print:hidden">
             <div>
               <Dialog.Title className="font-heading text-lg font-black uppercase tracking-wide text-white">
                 Event-day match plan
@@ -79,11 +79,11 @@ export default function TournamentMatchPrintDialog({
                 >
                   {tournamentName}
                 </h2>
-                <p className="mt-1 text-sm text-marble/70 print:text-gray-700">
+                <p className="mt-1 text-sm text-marble/70 print:text-obsidian">
                   {formattedDate} · {tournamentLocation}
                 </p>
                 {(seasonName || challengeName) && (
-                  <p className="mt-1 text-xs text-marble/55 print:text-gray-600">
+                  <p className="mt-1 text-xs text-marble/65 print:text-obsidian/80">
                     {[seasonName, challengeName].filter(Boolean).join(" · ")}
                   </p>
                 )}
@@ -103,9 +103,9 @@ export default function TournamentMatchPrintDialog({
                 ].map(([label, value]) => (
                   <div
                     key={label}
-                    className="rounded-lg border border-white/10 bg-white/5 p-3 print:border-gray-300 print:bg-gray-50"
+                    className="rounded-lg border border-white/10 bg-white/5 p-3 print:border-obsidian/25 print:bg-marble"
                   >
-                    <dt className="text-[10px] font-bold uppercase tracking-wider text-marble/60 print:text-gray-600">
+                    <dt className="text-[10px] font-bold uppercase tracking-wider text-marble/65 print:text-obsidian/80">
                       {label}
                     </dt>
                     <dd className="mt-1 text-lg font-black text-white print:text-black">
@@ -152,7 +152,7 @@ export default function TournamentMatchPrintDialog({
                     {matches.map((match) => (
                       <tr
                         key={match.id}
-                        className="break-inside-avoid border-b border-white/10 align-top print:border-gray-300"
+                        className="break-inside-avoid border-b border-white/10 align-top print:border-obsidian/25"
                       >
                         <th
                           scope="row"

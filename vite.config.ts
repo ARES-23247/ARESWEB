@@ -171,12 +171,6 @@ export default defineConfig({
             if (normalizedId.includes("prettier")) {
               return "vendor-prettier";
             }
-            if (
-              normalizedId.includes("recharts") ||
-              normalizedId.includes("d3")
-            ) {
-              return "vendor-recharts";
-            }
             return undefined;
           }
         },

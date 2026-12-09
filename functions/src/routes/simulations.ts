@@ -104,7 +104,48 @@ const gistCreateQuota = distributedQuota({
   scope: "simulation-gist",
   limit: 10,
   windowMs: 60 * 60 * 1000,
+  secretEnvironmentVariable: "ABUSE_HMAC_SECRET",
 });
+const gistReadQuota = distributedQuota({
+  scope: "simulation-gist-read",
+  limit: 60,
+  windowMs: 15 * 60 * 1000,
+  secretEnvironmentVariable: "ABUSE_HMAC_SECRET",
+});
+const MAX_GIST_RESPONSE_BYTES = 1_000_000;
+
+async function readBoundedText(response: Response, maxBytes: number): Promise<string> {
+  const declaredLength = Number(response.headers?.get?.("content-length"));
+  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+    throw new ApiError(413, "Simulation gist exceeds its safe size limit.", "SIMULATION_SOURCE_TOO_LARGE");
+  }
+  if (!response.body) {
+    const text = await response.text();
+    if (Buffer.byteLength(text, "utf8") > maxBytes) {
+      throw new ApiError(413, "Simulation gist exceeds its safe size limit.", "SIMULATION_SOURCE_TOO_LARGE");
+    }
+    return text;
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel();
+        throw new ApiError(413, "Simulation gist exceeds its safe size limit.", "SIMULATION_SOURCE_TOO_LARGE");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks.map((c) => Buffer.from(c.buffer, c.byteOffset, c.byteLength))).toString("utf8");
+}
 
 async function fetchRepositoryText(path: string): Promise<Response> {
   const ghConfig = getGitHubConfig();
@@ -195,7 +236,7 @@ router.get("/", asyncHandler(async (req, res) => {
 }));
 
 // GET /api/simulations/gist/:id - Fetch a GitHub Gist by ID
-router.get("/gist/:id", ensureTeamMember, asyncHandler(async (req, res) => {
+router.get("/gist/:id", ensureTeamMember, gistReadQuota, asyncHandler(async (req, res) => {
   const id = requireRouteParam(req.params.id, "Gist ID");
   const safeId = id.match(/^[a-f0-9]{32}$/) ? id : (id.match(/^[0-9a-f]{20}$/) ? id : null);
   if (!safeId) {
@@ -205,6 +246,7 @@ router.get("/gist/:id", ensureTeamMember, asyncHandler(async (req, res) => {
 
   const ghRes = await fetch(`https://api.github.com/gists/${safeId}`, {
     headers,
+    redirect: "error",
     signal: AbortSignal.timeout(GITHUB_FETCH_TIMEOUT_MS),
   });
   if (!ghRes.ok) {
@@ -220,7 +262,13 @@ router.get("/gist/:id", ensureTeamMember, asyncHandler(async (req, res) => {
     files?: Record<string, { content?: string }>;
   }
 
-  const gist = await ghRes.json() as GitHubGist;
+  const rawText = await readBoundedText(ghRes, MAX_GIST_RESPONSE_BYTES);
+  let gist: GitHubGist;
+  try {
+    gist = JSON.parse(rawText) as GitHubGist;
+  } catch {
+    throw new ApiError(502, "Simulation gist returned invalid JSON.");
+  }
   const gistFiles: Record<string, string> = {};
   if (gist.files) {
     for (const [filename, fileObj] of Object.entries(gist.files)) {

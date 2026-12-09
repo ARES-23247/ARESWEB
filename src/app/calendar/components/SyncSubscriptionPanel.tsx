@@ -1,4 +1,3 @@
-import React from "react";
 import { Calendar as CalendarIcon, Copy, Check } from "lucide-react";
 
 interface SyncSubscriptionPanelProps {
@@ -28,7 +27,7 @@ export function SyncSubscriptionPanel({
           <CalendarIcon aria-hidden="true" size={20} className="text-ares-gold" />
         </div>
         <div className="space-y-1">
-          <h4 className="text-xs font-black text-white uppercase tracking-wider leading-none">Subscribe to Feed</h4>
+          <h2 className="text-xs font-black text-white uppercase tracking-wider leading-none">Subscribe to Feed</h2>
           <p className="text-[10px] text-marble/70 leading-relaxed pt-1">
             Subscribe to published ARES events in Google, Apple, or Outlook. Each app chooses when to refresh the feed.
           </p>

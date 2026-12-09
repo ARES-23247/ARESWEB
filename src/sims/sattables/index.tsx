@@ -1,5 +1,5 @@
 /** @sim {"name": "Two-Way Tables & Probability", "requiresContext": false} */
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { RefreshCw, CheckCircle2, XCircle, ChevronRight, Sparkles, Percent } from 'lucide-react';
 
 interface Question {

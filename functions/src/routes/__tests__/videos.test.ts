@@ -388,4 +388,42 @@ describe("videos routes", () => {
     await handler("/sync", "post")({ user: { uid: "admin" } }, res, next);
     expect(next.mock.calls[0][0]).toMatchObject({ status: 502, message: expect.stringContaining("HTTP 429") });
   });
+
+  it("preserves manually archived and draft videos during YouTube sync", async () => {
+    process.env.YOUTUBE_API_KEY = "secret-key";
+    const item = (id: string, title: string) => ({
+      snippet: {
+        title,
+        description: "",
+        publishedAt: "2026-01-01T00:00:00.000Z",
+        resourceId: { videoId: id },
+        thumbnails: { high: { url: `https://i.ytimg.com/vi/${id}/hqdefault.jpg` } },
+      },
+    });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ items: [item("manualarch1", "Manually Archived"), item("draftvideo1", "Draft Video")] }),
+    }));
+    queryGet.mockResolvedValueOnce({
+      docs: [
+        { id: "video_manualarch1", data: () => ({ isDeleted: 1, archivedAt: "2026-02-01T00:00:00.000Z", status: "published" }) },
+        { id: "video_draftvideo1", data: () => ({ isDeleted: 0, status: "draft" }) },
+      ],
+    });
+    queryGet.mockResolvedValueOnce({ docs: [] });
+
+    await handler("/sync", "post")({ user: { uid: "admin" } }, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    const writes = batchSet.mock.calls.map((call) => call[1] as Record<string, unknown>);
+    const manualWrite = writes.find((w) => w.videoId === "manualarch1");
+    const draftWrite = writes.find((w) => w.videoId === "draftvideo1");
+    expect(manualWrite).toBeDefined();
+    expect(manualWrite).not.toHaveProperty("isDeleted");
+    expect(manualWrite).not.toHaveProperty("archivedAt");
+    expect(manualWrite).not.toHaveProperty("status");
+    expect(draftWrite).toBeDefined();
+    expect(draftWrite).not.toHaveProperty("status");
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ syndicateDocIds: [] }));
+  });
 });

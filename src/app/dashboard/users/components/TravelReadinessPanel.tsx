@@ -19,7 +19,7 @@ interface TravelReadinessMember {
   memberType: string;
   subteams: string[];
   tshirtSize: string;
-  dietaryRestrictions: string[];
+  hasDietaryRestrictions: boolean;
   hasEmergencyContact: boolean;
   firstConsentVerified: boolean;
   firstConsentUpdatedAt: string;

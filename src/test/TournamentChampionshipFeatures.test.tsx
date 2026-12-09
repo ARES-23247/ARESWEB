@@ -93,6 +93,7 @@ describe("Championship Phase 1 Tournament Components", () => {
     render(
       <TournamentScoutingHub
         tournamentId="wv-champ-2027"
+        userUid="scout-stand-1"
         scoutingBundle={{ pitScouting: [], standScouting: [], teamSummaries: [] }}
         isLoading={false}
         onRefresh={onRefresh}
@@ -181,6 +182,7 @@ describe("Championship Phase 1 Tournament Components", () => {
     render(
       <TournamentPitCommand
         tournament={sampleTournament}
+        userUid="scout-pit-1"
         matches={sampleMatches}
         pitState={{
           checklists: { QM5: ["battery"] },
@@ -394,5 +396,96 @@ describe("Championship Phase 1 Tournament Components", () => {
     });
     expect(await screen.findByText(/sign-in session expired/i)).toBeInTheDocument();
     expect(listTournamentOutbox("wv-champ-2027", "scout-2")).toHaveLength(1);
+  });
+
+  it("handles 409 pit_state conflicts by reloading server state and notifies scouting hub when Pit Command flushes scouting items", async () => {
+    const onRefreshPitState = vi.fn();
+    const onSavePitState = vi
+      .fn()
+      .mockRejectedValueOnce(Object.assign(new Error("Pit state modified"), { status: 409 }));
+    const onScoutingRefresh = vi.fn();
+
+    // Queue a stand_scouting mutation and a pit_state mutation for the same user
+    enqueueTournamentMutation(
+      {
+        tournamentId: "wv-champ-2027",
+        id: "stand_from_pit_flush",
+        kind: "stand_scouting",
+        payload: {
+          matchNumber: "QM7",
+          teamNumber: "11115",
+          alliance: "red",
+          autoScoreEstimate: 25,
+          teleopCycles: 8,
+          endgameTier: "high",
+          disconnected: false,
+          penalties: "none",
+          defenseRating: 0,
+        },
+      },
+      "scout-sync",
+    );
+    mockSubmitStand.mockResolvedValueOnce({ duplicate: false, entry: { id: "s2" } });
+
+    render(
+      <>
+        <TournamentPitCommand
+          tournament={sampleTournament}
+          userUid="scout-sync"
+          matches={sampleMatches}
+          pitState={{
+            checklists: { QM5: ["battery"] },
+            batteries: [],
+            triageItems: [],
+            updatedAt: "2026-11-01T10:00:00.000Z",
+          }}
+          onRefreshPitState={onRefreshPitState}
+          onSavePitState={onSavePitState}
+        />
+        <TournamentScoutingHub
+          tournamentId="wv-champ-2027"
+          userUid="scout-sync"
+          scoutingBundle={{ pitScouting: [], standScouting: [], teamSummaries: [] }}
+          isLoading={false}
+          onRefresh={onScoutingRefresh}
+        />
+      </>,
+    );
+
+    // Direct checklist click sends expectedUpdatedAt and hits 409 -> refreshes server state without queuing stale overwrite
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /Driver Station & Gamepad Pairing/i }),
+    );
+
+    await waitFor(() => {
+      expect(onSavePitState).toHaveBeenCalledWith(
+        expect.objectContaining({
+          expectedUpdatedAt: "2026-11-01T10:00:00.000Z",
+        }),
+      );
+    });
+    expect(onRefreshPitState).toHaveBeenCalledTimes(1);
+    expect(
+      await screen.findByText(/Pit state was updated by another teammate/i),
+    ).toBeInTheDocument();
+
+    // Now queue a pit_state update offline (401 -> session expired message, NOT venue unreachable)
+    onSavePitState.mockRejectedValueOnce(
+      Object.assign(new Error("Unauthorized"), { status: 401 }),
+    );
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /Hardware & Fastener Inspection/i }),
+    );
+    expect(
+      await screen.findByText(/sign-in session expired/i),
+    ).toBeInTheDocument();
+
+    // Flush from Pit Command -> stand_scouting succeeds -> triggers TournamentScoutingHub onRefresh!
+    onSavePitState.mockResolvedValueOnce({});
+    fireEvent.click(screen.getByRole("button", { name: /Sync Now/i }));
+
+    await waitFor(() => {
+      expect(onScoutingRefresh).toHaveBeenCalled();
+    });
   });
 });

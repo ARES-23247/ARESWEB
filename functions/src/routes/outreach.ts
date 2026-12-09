@@ -80,12 +80,13 @@ async function getOutreachLogsHelper(req: express.Request, includeArchived: bool
 
   if (cursor) {
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(cursor)) {
-      throw new ApiError(400, "Invalid pagination cursor.");
+      throw new ApiError(400, "Invalid pagination cursor.", "INVALID_CURSOR");
     }
     const cursorDoc = await collection.doc(cursor).get();
-    if (cursorDoc.exists) {
-      scanCursor = cursorDoc;
+    if (!cursorDoc.exists) {
+      throw new ApiError(400, "Invalid pagination cursor.", "INVALID_CURSOR");
     }
+    scanCursor = cursorDoc;
   }
 
   const validDocs: Array<{ id: string; data: OutreachLogDocument }> = [];
@@ -149,12 +150,9 @@ async function getOutreachLogsHelper(req: express.Request, includeArchived: bool
     success: true,
     logs,
     hasMore,
-    nextCursor:
-      hasMore && docs.length > 0
-        ? docs[docs.length - 1].id
-        : hasMore && scanCursor
-          ? scanCursor.id
-          : null,
+    nextCursor: hasMore
+      ? (validDocs.length > limitVal ? docs[docs.length - 1]?.id ?? null : scanCursor?.id ?? null)
+      : null,
   };
 }
 

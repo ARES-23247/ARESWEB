@@ -57,6 +57,8 @@ export default function DocFormDrawer({
   const isStudent = authorizedUser?.role === "member"
     || authorizedUser?.role === "student"
     || authorizedUser?.role === "parent";
+  const canManageDrive =
+    authorizedUser?.role === "admin" || authorizedUser?.role === "coach";
   const currentUserNickname =
     authorizedUser?.name || user?.displayName || "Anonymous Member";
 
@@ -501,6 +503,7 @@ export default function DocFormDrawer({
                 editDoc={editDoc}
                 categories={categories}
                 isStudent={isStudent}
+                canManageDrive={canManageDrive}
                 setIsPhotoPickerOpen={setIsPhotoPickerOpen}
                 onSubmit={handleSave}
                 showAiSidebar={showAiSidebar}

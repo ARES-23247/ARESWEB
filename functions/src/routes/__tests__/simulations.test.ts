@@ -27,9 +27,13 @@ vi.mock("../../lib/publicArtifactCache", () => ({
   writePublicArtifact: artifactMocks.write,
 }));
 
-const { mockAdminDocGet, mockAdminDocSet } = vi.hoisted(() => ({
+const { mockAdminDocGet, mockAdminDocSet, mockRunTransaction } = vi.hoisted(() => ({
   mockAdminDocGet: vi.fn(),
   mockAdminDocSet: vi.fn().mockResolvedValue(undefined),
+  mockRunTransaction: vi.fn().mockImplementation(async (callback: (tx: any) => Promise<unknown>) => callback({
+    get: async () => ({ exists: false, data: () => undefined }),
+    set: vi.fn(),
+  })),
 }));
 
 // Mock Firebase Admin
@@ -41,6 +45,7 @@ vi.mock("../../lib/firebase-admin", () => ({
         set: mockAdminDocSet,
       }),
     }),
+    runTransaction: mockRunTransaction,
   },
 }));
 
@@ -376,7 +381,8 @@ describe("Simulations Router Backend Endpoints", () => {
 
       fetchMock.mockResolvedValue({
         ok: true,
-        json: vi.fn().mockResolvedValue(gistResponse),
+        headers: { get: vi.fn().mockReturnValue(null) },
+        text: vi.fn().mockResolvedValue(JSON.stringify(gistResponse)),
       });
 
       const handler = getHandler("/gist/:id", "get");
@@ -384,7 +390,7 @@ describe("Simulations Router Backend Endpoints", () => {
 
       expect(fetchMock).toHaveBeenCalledWith(
         "https://api.github.com/gists/0123456789abcdef0123456789abcdef",
-        expect.any(Object)
+        expect.objectContaining({ redirect: "error", signal: expect.any(AbortSignal) })
       );
       expect(res.json).toHaveBeenCalledWith({
         simulation: expect.objectContaining({
@@ -412,14 +418,15 @@ describe("Simulations Router Backend Endpoints", () => {
 
       fetchMock.mockResolvedValue({
         ok: true,
-        json: vi.fn().mockResolvedValue({
+        headers: { get: vi.fn().mockReturnValue(null) },
+        text: vi.fn().mockResolvedValue(JSON.stringify({
           description: null,
           owner: {},
           public: false,
           created_at: "2026-05-24T12:00:00Z",
           updated_at: "2026-05-24T13:00:00Z",
           files: { "main.tsx": { content: "" } },
-        }),
+        })),
       });
 
       const handler = getHandler("/gist/:id", "get");
@@ -452,10 +459,70 @@ describe("Simulations Router Backend Endpoints", () => {
       expect(err.status).toBe(404);
       expect(err.message).toBe("Gist not found");
     });
+
+    it("rejects oversized upstream Gist payloads with 413 and mounts distributed anonymous quota", async () => {
+      const routeLayer = simulationsRouter.stack.find(
+        (layer) => layer.route?.path === "/gist/:id" && (layer.route as any).methods.get,
+      );
+      expect(routeLayer).toBeDefined();
+      expect(routeLayer!.route!.stack.map((layer) => layer.name)).toContain("enforceDistributedQuota");
+
+      req.params.id = "0123456789abcdef0123456789abcdef";
+      fetchMock.mockResolvedValue({
+        ok: true,
+        headers: { get: vi.fn().mockReturnValue(String((1024 * 1024) + 1)) },
+        text: vi.fn().mockResolvedValue("x".repeat((1024 * 1024) + 1)),
+      });
+
+      await getHandler("/gist/:id", "get")(req, res, next);
+      expect(next).toHaveBeenCalledWith(expect.objectContaining({ status: 413 }));
+    });
+
+    it("streams bounded ReadableStream Gist bodies and cancels oversized streams with 413", async () => {
+      req.params.id = "0123456789abcdef0123456789abcdef";
+      const validJson = JSON.stringify({
+        description: "Streamed Gist",
+        owner: { login: "ares_dev" },
+        public: true,
+        created_at: "2026-05-24T12:00:00Z",
+        updated_at: "2026-05-24T13:00:00Z",
+        files: { "index.tsx": { content: "export default function Streamed() {}" } },
+      });
+      fetchMock.mockResolvedValueOnce({
+        ok: true,
+        headers: { get: vi.fn().mockReturnValue(null) },
+        body: new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode(validJson));
+            controller.close();
+          },
+        }),
+      });
+
+      await getHandler("/gist/:id", "get")(req, res, next);
+      expect(next).not.toHaveBeenCalled();
+      expect(res.json).toHaveBeenCalledWith({
+        simulation: expect.objectContaining({ name: "Streamed Gist" }),
+      });
+
+      fetchMock.mockResolvedValueOnce({
+        ok: true,
+        headers: { get: vi.fn().mockReturnValue(null) },
+        body: new ReadableStream({
+          start(controller) {
+            controller.enqueue(new Uint8Array(600_000));
+            controller.enqueue(new Uint8Array(600_000));
+            controller.close();
+          },
+        }),
+      });
+      await getHandler("/gist/:id", "get")(req, res, next);
+      expect(next).toHaveBeenCalledWith(expect.objectContaining({ status: 413 }));
+    });
   });
 
   describe("POST /api/simulations/gist - Create Gist share", () => {
-    it("mounts ensureTeamMember and per-user distributedQuota on POST /gist", () => {
+    it("mounts ensureTeamMember and per-user distributedQuota using ABUSE_HMAC_SECRET without ENCRYPTION_SECRET", async () => {
       const routeLayer = simulationsRouter.stack.find(
         (layer) => layer.route?.path === "/gist" && (layer.route as any).methods.post,
       );
@@ -463,6 +530,22 @@ describe("Simulations Router Backend Endpoints", () => {
       const stackNames = routeLayer!.route!.stack.map((layer) => layer.name);
       expect(stackNames[0]).toBe("ensureTeamMember");
       expect(stackNames[1]).toBe("enforceDistributedQuota");
+
+      const originalEncryption = process.env.ENCRYPTION_SECRET;
+      const originalAbuse = process.env.ABUSE_HMAC_SECRET;
+      delete process.env.ENCRYPTION_SECRET;
+      process.env.ABUSE_HMAC_SECRET = "a_very_strong_abuse_hmac_secret_that_is_at_least_32_characters_long_testing";
+      try {
+        const quotaMiddleware = routeLayer!.route!.stack[1].handle;
+        const quotaNext = vi.fn();
+        await quotaMiddleware(req, res, quotaNext);
+        expect(quotaNext).toHaveBeenCalledWith();
+      } finally {
+        if (originalEncryption === undefined) delete process.env.ENCRYPTION_SECRET;
+        else process.env.ENCRYPTION_SECRET = originalEncryption;
+        if (originalAbuse === undefined) delete process.env.ABUSE_HMAC_SECRET;
+        else process.env.ABUSE_HMAC_SECRET = originalAbuse;
+      }
     });
 
     it("should create a public gist, record an audit log, and return its URL", async () => {

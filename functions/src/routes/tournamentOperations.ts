@@ -5,7 +5,6 @@ import { fetchFtcScoutEventData } from "../lib/ftcScoutSync";
 import { asyncHandler } from "../lib/utils";
 import {
   AuthenticatedRequest,
-  ensureAuth,
   ensureTeamMember,
 } from "../middleware/auth";
 import { distributedQuota } from "../middleware/distributedQuota";
@@ -108,6 +107,7 @@ const pitStateSchema = z
     ),
     batteries: z.array(pitBatterySchema).max(24),
     triageItems: z.array(pitTriageSchema).max(60),
+    expectedUpdatedAt: z.string().datetime({ offset: true }).nullable().optional(),
   })
   .strict();
 
@@ -494,19 +494,34 @@ export function registerTournamentOperationsRoutes(
     asyncHandler(async (req: AuthenticatedRequest, res) => {
       const tournamentId = requireRouteParam(req.params.id, "tournament ID");
       await getActiveTournament(tournamentId);
-      const input = req.body as z.infer<typeof pitStateSchema>;
+      const { expectedUpdatedAt, ...stateInput } = req.body as z.infer<typeof pitStateSchema>;
       const updatedByNickname = await resolveCallerNickname(req.user?.uid);
       const updatedAt = new Date().toISOString();
       const record: Record<string, unknown> = {
         tournamentId,
-        ...input,
+        ...stateInput,
         updatedByNickname,
         updatedAt,
       };
-      await adminDb
-        .collection("tournament_pit_states")
-        .doc(tournamentId)
-        .set(record, { merge: true });
+      const pitRef = adminDb.collection("tournament_pit_states").doc(tournamentId);
+      if (expectedUpdatedAt !== undefined && typeof adminDb.runTransaction === "function") {
+        await adminDb.runTransaction(async (tx) => {
+          const currentSnap = await tx.get(pitRef);
+          const currentUpdatedAt = currentSnap.exists
+            ? readStr((currentSnap.data() as Record<string, unknown>)?.updatedAt)
+            : null;
+          if (currentUpdatedAt !== expectedUpdatedAt) {
+            throw new ApiError(
+              409,
+              "Pit Command was updated by another device. Refresh to merge changes before saving.",
+              "PIT_STATE_CONFLICT",
+            );
+          }
+          tx.set(pitRef, record, { merge: true });
+        });
+      } else {
+        await pitRef.set(record, { merge: true });
+      }
       res.json({
         success: true,
         pitState: pitStateDto(record),
@@ -524,7 +539,6 @@ export function registerTournamentOperationsRoutes(
 
   router.post(
     "/:id/sync-ftcscout",
-    ensureAuth,
     ensureAdminOrCoach,
     syncFtcScoutQuota,
     validate(syncFtcScoutSchema),

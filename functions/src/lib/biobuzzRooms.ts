@@ -7,7 +7,7 @@ import type { ClientMessage, Lobby, ServerMessage, Session } from "../generated/
 import { ApiError } from "../middleware/errorHandler";
 interface Peer { send(message:ServerMessage):void; close():void }
 interface Player { hash:Buffer; ready:boolean; auto:AutoProgram|null; setup:RobotSetup; peer:Peer|null; connectedOnce:boolean; disconnected:number; sequence:number; inputAt:number; tokens:number; lastInput:Input|null }
-interface Room { id:string;code:string;public:boolean;seats:SeatKind[];players:(Player|null)[];host:number;created:number;lastHuman:number;status:Lobby["status"];sim:Simulation|null;ended:number;saved:boolean;saveAttempts:number;lastLobbySecond?:number }
+interface Room { id:string;code:string;public:boolean;seats:SeatKind[];players:(Player|null)[];host:number;created:number;lastHuman:number;status:Lobby["status"];sim:Simulation|null;ended:number;saved:boolean;saving:boolean;saveAttempts:number;lastLobbySecond?:number }
 interface Options { maxRooms:number; socketUrl:string; now?:()=>number; persist?:(roomId:string,state:Snapshot)=>Promise<void> }
 const hash=(token:string)=>createHash("sha256").update(token).digest();
 /** Longest time any room may wait for players before it starts. */
@@ -37,14 +37,14 @@ export class BiobuzzRooms {
     if(!room){
       if(this.rooms.size>=this.options.maxRooms){
         for(const existing of this.rooms.values()){
-          if(existing.status==="local-offer"||existing.status==="interrupted"||(existing.status==="finished"&&(existing.saved||existing.saveAttempts>=3))){
+          if(existing.status==="local-offer"||existing.status==="interrupted"||(existing.status==="finished"&&(existing.saved||(!existing.saving&&existing.saveAttempts>=3)))){
             this.remove(existing);
           }
         }
       }
       if(this.rooms.size>=this.options.maxRooms)throw new ApiError(503,"Online simulator is at capacity. Try local practice.");
       const id=randomBytes(18).toString("hex"),invite=randomBytes(6).toString("hex").slice(0,8).toUpperCase();
-      room={id,code:invite,public:action==="queue",seats:["human","human","human","human"],players:[null,null,null,null],host:0,created:this.now(),lastHuman:this.now(),status:"waiting",sim:null,ended:0,saved:false,saveAttempts:0};
+      room={id,code:invite,public:action==="queue",seats:["human","human","human","human"],players:[null,null,null,null],host:0,created:this.now(),lastHuman:this.now(),status:"waiting",sim:null,ended:0,saved:false,saving:false,saveAttempts:0};
       this.rooms.set(id,room);
     }
     const seat=[0,2,1,3].find(i=>room!.seats[i]==="human"&&!room!.players[i]);
@@ -86,7 +86,7 @@ export class BiobuzzRooms {
       room.sim?.setController(seat,"standard");
       if(room.host===seat)room.host=Math.max(0,room.players.findIndex(Boolean));
       p.peer?.close();
-      if(!room.players.some(Boolean)&&(room.status!=="finished"||room.saved||room.saveAttempts>=3)){this.remove(room);return;}
+      if(!room.players.some(Boolean)&&(room.status!=="finished"||room.saved||(!room.saving&&room.saveAttempts>=3))){this.remove(room);return;}
       this.broadcastLobby(room);return;
     }
     if(room.status!=="waiting")throw new ApiError(409,"The match setup is locked.");
@@ -136,7 +136,7 @@ export class BiobuzzRooms {
         const maxDisconnectedMs=p.connectedOnce?30000:BIOBUZZ_HANDSHAKE_LEASE_MS;
         if(!p.peer&&now-p.disconnected>maxDisconnectedMs){room.players[seat]=null;room.seats[seat]=room.status==="waiting"?"human":"standard";if(room.host===seat)room.host=Math.max(0,room.players.findIndex(Boolean));this.broadcastLobby(room);}
       }
-      if(!room.players.some(Boolean)&&(room.status!=="finished"||room.saved||room.saveAttempts>=3)){this.remove(room);continue;}
+      if(!room.players.some(Boolean)&&(room.status!=="finished"||room.saved||(!room.saving&&room.saveAttempts>=3))){this.remove(room);continue;}
       if(room.public&&room.status==="waiting"&&(room.players.every(p=>p?.peer&&p.ready)||now-room.created>=30000)){
         const count=room.players.filter(p=>p?.peer).length;
         if(count<=1){room.status="local-offer";room.ended=now;this.broadcastLobby(room);}
@@ -154,9 +154,16 @@ export class BiobuzzRooms {
           this.broadcast(room,{type:"snapshot",state:room.sim.snapshot()});this.broadcastLobby(room);
         }
       }
-      if(room.status==="finished"&&!room.saved&&room.saveAttempts<3){
-        room.saved=true;room.saveAttempts++;
-        void this.options.persist?.(room.id,room.sim!.snapshot()).catch(()=>{room.saved=false;this.broadcast(room,{type:"error",message:"Result could not be saved. Your on-screen score remains available."});});
+      if(room.status==="finished"&&!room.saved&&!room.saving&&room.saveAttempts<3){
+        room.saving=true;room.saveAttempts++;
+        const persistPromise=this.options.persist?.(room.id,room.sim!.snapshot());
+        if(!persistPromise){room.saving=false;room.saved=true;}
+        else {
+          void persistPromise.then(
+            ()=>{room.saving=false;room.saved=true;},
+            ()=>{room.saving=false;this.broadcast(room,{type:"error",message:"Result could not be saved. Your on-screen score remains available."});},
+          );
+        }
       }
     }
   }

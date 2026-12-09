@@ -101,6 +101,21 @@ describe("useTaskBoardData", () => {
     expect(result.current.tasks).toEqual([]);
     expect(result.current.isLive).toBe(true);
     expect(result.current.teamProfiles).toEqual([]);
+    expect(result.current.rosterLoaded).toBe(false);
+    expect(result.current.rosterError).toMatch(/503/);
+
+    vi.mocked(authenticatedFetch).mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ members: [{ uid: "member-1", nickname: "Rook" }] }),
+        { status: 200 },
+      ),
+    );
+    act(() => {
+      result.current.retryRoster();
+    });
+    await waitFor(() => expect(result.current.rosterLoaded).toBe(true));
+    expect(result.current.rosterError).toBeNull();
+    expect(result.current.teamProfiles).toHaveLength(1);
   });
 
   it("surfaces subscription errors instead of turning them into an empty live board", async () => {

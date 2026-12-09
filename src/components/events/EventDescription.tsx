@@ -1,4 +1,3 @@
-import React from "react";
 import TiptapRenderer, { ASTNode } from "@/components/TiptapRenderer";
 import { EventItem } from "./types";
 import { toTiptapAst, toPlainText } from "@/lib/contentFormatters";

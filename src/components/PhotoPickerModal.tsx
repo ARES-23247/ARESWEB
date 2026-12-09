@@ -245,7 +245,7 @@ export default function PhotoPickerModal({ isOpen, onClose, onSelect, mode = "al
                 placeholder="Describe the image contents"
                 value={imageAlt}
                 onChange={(event) => setImageAlt(event.target.value)}
-                className="w-full bg-black/60 border border-white/10 rounded px-3 py-2 text-xs text-white focus:outline-none focus-visible:ring-1 focus-visible:ring-ares-cyan focus:border-ares-red transition-colors placeholder:text-marble/25"
+                className="w-full bg-black/60 border border-white/10 rounded px-3 py-2 text-xs text-white focus:outline-none focus-visible:ring-1 focus-visible:ring-ares-cyan focus:border-ares-red transition-colors placeholder:text-marble/60"
               />
             </div>
           </div>
@@ -348,7 +348,7 @@ export default function PhotoPickerModal({ isOpen, onClose, onSelect, mode = "al
                       placeholder="Describe image contents"
                       value={imageAlt}
                       onChange={(e) => setImageAlt(e.target.value)}
-                      className="w-full bg-black/60 border border-white/10 rounded px-3 py-2 text-xs text-white focus:outline-none focus-visible:ring-1 focus-visible:ring-ares-cyan focus:border-ares-red transition-colors placeholder:text-marble/25"
+                      className="w-full bg-black/60 border border-white/10 rounded px-3 py-2 text-xs text-white focus:outline-none focus-visible:ring-1 focus-visible:ring-ares-cyan focus:border-ares-red transition-colors placeholder:text-marble/60"
                     />
                   </div>
                 </div>
@@ -365,7 +365,7 @@ export default function PhotoPickerModal({ isOpen, onClose, onSelect, mode = "al
                           placeholder="Search gallery photos..."
                           value={searchQuery}
                           onChange={(e) => setSearchQuery(e.target.value)}
-                          className="w-full bg-black/60 border border-white/10 rounded pl-9 pr-3 py-1.5 text-xs text-white focus:outline-none focus-visible:ring-1 focus-visible:ring-ares-cyan focus:border-ares-red transition-colors placeholder:text-marble/25"
+                          className="w-full bg-black/60 border border-white/10 rounded pl-9 pr-3 py-1.5 text-xs text-white focus:outline-none focus-visible:ring-1 focus-visible:ring-ares-cyan focus:border-ares-red transition-colors placeholder:text-marble/60"
                         />
                       </div>
 
@@ -533,7 +533,7 @@ export default function PhotoPickerModal({ isOpen, onClose, onSelect, mode = "al
                       placeholder="https://example.com/image.png"
                       value={imageUrl}
                       onChange={(e) => setImageUrl(e.target.value)}
-                      className="w-full bg-black/60 border border-white/10 rounded px-3 py-2 text-xs text-white focus:outline-none focus-visible:ring-1 focus-visible:ring-ares-cyan focus:border-ares-red transition-colors placeholder:text-marble/20 font-mono"
+                      className="w-full bg-black/60 border border-white/10 rounded px-3 py-2 text-xs text-white focus:outline-none focus-visible:ring-1 focus-visible:ring-ares-cyan focus:border-ares-red transition-colors placeholder:text-marble/60 font-mono"
                     />
                   </div>
 
@@ -545,7 +545,7 @@ export default function PhotoPickerModal({ isOpen, onClose, onSelect, mode = "al
                       placeholder="Describe image contents"
                       value={imageAlt}
                       onChange={(e) => setImageAlt(e.target.value)}
-                      className="w-full bg-black/60 border border-white/10 rounded px-3 py-2 text-xs text-white focus:outline-none focus-visible:ring-1 focus-visible:ring-ares-cyan focus:border-ares-red transition-colors placeholder:text-marble/25"
+                      className="w-full bg-black/60 border border-white/10 rounded px-3 py-2 text-xs text-white focus:outline-none focus-visible:ring-1 focus-visible:ring-ares-cyan focus:border-ares-red transition-colors placeholder:text-marble/60"
                     />
                   </div>
 

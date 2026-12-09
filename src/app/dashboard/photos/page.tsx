@@ -31,6 +31,8 @@ export default function DashboardPhotosPage() {
   );
   const canManage =
     authorizedUser?.role === "admin" || authorizedUser?.role === "coach";
+  const canPublishPublicPhotos =
+    canManage || authorizedUser?.role === "mentor";
   const [tab, setTab] = useState<Tab>("library");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -473,6 +475,7 @@ export default function DashboardPhotosPage() {
         <PhotoLibraryPanel
           canContribute={canContribute}
           canManage={canManage}
+          canPublishPublicPhotos={canPublishPublicPhotos}
           albums={albums}
           uploads={uploads}
           uploadAlbum={uploadAlbum}
@@ -549,6 +552,7 @@ export default function DashboardPhotosPage() {
         albums={albums}
         canContribute={canContribute}
         canManage={canManage}
+        canPublishPublicPhotos={canPublishPublicPhotos}
         photo={photoEditor}
         photoDraft={photoDraft}
         setPhotoDraft={setPhotoDraft}

@@ -281,7 +281,9 @@ export async function fetchTournamentPitState(
 
 export async function saveTournamentPitState(
   tournamentId: string,
-  input: Pick<TournamentPitState, "checklists" | "batteries" | "triageItems">,
+  input: Pick<TournamentPitState, "checklists" | "batteries" | "triageItems"> & {
+    expectedUpdatedAt?: string | null;
+  },
 ): Promise<TournamentPitState> {
   assertBrowserOnline();
   const payload = await requestJson<{

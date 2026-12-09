@@ -1,6 +1,5 @@
 "use client";
 
-import React from "react";
 import { MotionConfig, motion } from "framer-motion";
 import { Shield, EyeOff, Server, Lock } from "lucide-react";
 

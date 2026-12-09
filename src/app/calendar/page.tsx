@@ -381,7 +381,7 @@ export default function CalendarPage() {
             onChange={(event) => setSearchQuery(event.target.value)}
             aria-label="Search events by title or location"
             placeholder="Search events by title or location..."
-            className="w-full bg-black/30 border border-white/10 rounded pl-9 pr-4 py-2.5 text-xs text-white placeholder:text-marble/45 focus:outline-none focus:border-ares-gold/50 transition-colors"
+            className="w-full bg-black/30 border border-white/10 rounded pl-9 pr-4 py-2.5 text-xs text-white placeholder:text-marble/60 focus:outline-none focus:border-ares-gold/50 transition-colors"
           />
         </div>
 

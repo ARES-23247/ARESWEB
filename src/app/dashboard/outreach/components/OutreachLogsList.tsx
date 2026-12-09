@@ -1,4 +1,3 @@
-import React from "react";
 import { Search, RefreshCw, AlertCircle, Sparkles, MapPin, Clock, Edit2, Archive, ArchiveRestore, FileText } from "lucide-react";
 
 export interface OutreachLog {

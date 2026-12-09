@@ -78,6 +78,7 @@ export function useSimulationChat({
   
   const chatEndRef = useRef<HTMLDivElement>(null);
   const chatInputRef = useRef<HTMLTextAreaElement>(null);
+  const streamAbortRef = useRef<AbortController | null>(null);
 
   // Auto-scroll chat
   useEffect(() => {
@@ -89,9 +90,16 @@ export function useSimulationChat({
     saveChatMessages(chatMessages, simId);
   }, [chatMessages, simId, saveChatMessages]);
 
-  // Update chat messages when simId changes (e.g. on load)
+  // Update chat messages and abort any in-flight stream when simId changes or on unmount
   useEffect(() => {
+    streamAbortRef.current?.abort();
+    streamAbortRef.current = null;
+    setIsChatLoading(false);
     setChatMessages(loadChatMessages(simId));
+    return () => {
+      streamAbortRef.current?.abort();
+      streamAbortRef.current = null;
+    };
   }, [simId, loadChatMessages]);
 
   const handleChatSend = useCallback(async (overrideMsg?: string) => {
@@ -167,10 +175,15 @@ USER REQUEST: ${msg}`;
         }
       }
 
+      streamAbortRef.current?.abort();
+      const controller = new AbortController();
+      streamAbortRef.current = controller;
+
       const res = await authenticatedFetch("/api/ai/sim-playground", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ systemPrompt: systemContext, messages: normalizedMessages, imageUrl: attachedImage }),
+        signal: controller.signal,
       });
       setAttachedImage(null);
 
@@ -190,21 +203,49 @@ USER REQUEST: ${msg}`;
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
+      let currentEvent = "message";
       
       const initialFiles = { ...files };
       let finalFiles: Record<string, string> = {};
 
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() || "";
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (controller.signal.aborted) return;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() || "";
 
-        for (const line of lines) {
-          if (line.startsWith("data: ")) {
-            try {
-              const data = JSON.parse(line.slice(6));
+          for (const rawLine of lines) {
+            const line = rawLine.replace(/\r$/, "");
+            if (line === "") {
+              currentEvent = "message";
+              continue;
+            }
+            if (line.startsWith("event:")) {
+              currentEvent = line.slice(6).trim();
+              continue;
+            }
+            if (line.startsWith("data:")) {
+              const rawData = line.slice(5).trim();
+              if (!rawData || rawData === "[DONE]") continue;
+              let data: { chunk?: string; error?: string; message?: string; code?: string };
+              try {
+                data = JSON.parse(rawData) as { chunk?: string; error?: string; message?: string; code?: string };
+              } catch {
+                if (currentEvent === "error") {
+                  throw new ApiError(502, `AI stream error: ${rawData}`, "AI_STREAM_ERROR");
+                }
+                continue;
+              }
+              if (currentEvent === "error" || typeof data.error === "string") {
+                throw new ApiError(
+                  502,
+                  data.error || data.message || "AI stream interrupted with an upstream error.",
+                  data.code || "AI_STREAM_ERROR",
+                );
+              }
               if (data.chunk) {
                 accumulatedText += data.chunk;
                 
@@ -274,10 +315,14 @@ USER REQUEST: ${msg}`;
                   finalFiles = newFiles;
                 }
               }
-            } catch { /* ignore */ }
+            }
           }
         }
+      } finally {
+        reader.releaseLock();
       }
+
+      if (controller.signal.aborted) return;
 
       const reply = accumulatedText.trim();
       
@@ -289,13 +334,21 @@ USER REQUEST: ${msg}`;
       }
 
     } catch (e: unknown) {
+      if (
+        (e instanceof DOMException && e.name === "AbortError") ||
+        (streamAbortRef.current?.signal.aborted)
+      ) {
+        return;
+      }
       logger.error("[useSimulationChat] AI Chat error:", e);
       const diagnostic = e instanceof ApiError
         ? `${e.message}${e.code ? ` (Diagnostic: ${e.code})` : ""}`
         : e instanceof Error ? e.message : "Network error";
       setChatMessages(prev => [...prev, { role: "assistant", content: `⚠️ Error: ${diagnostic}` }]);
     } finally {
-      setIsChatLoading(false);
+      if (!streamAbortRef.current?.signal.aborted) {
+        setIsChatLoading(false);
+      }
     }
   }, [chatMessages, files, attachedImage, activeFile, chatInput, isChatLoading, examples, setPendingAiChanges]);
 

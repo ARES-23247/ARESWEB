@@ -549,8 +549,8 @@ export default function TournamentMatchesList({
                             >
                               {m.scoreSelf}
                             </span>
-                            <span className="text-marble/30 mx-1">-</span>
-                            <span className="text-marble/55">
+                            <span className="text-marble/60 mx-1">-</span>
+                            <span className="text-marble/65">
                               {m.scoreOpponent}
                             </span>
                           </div>

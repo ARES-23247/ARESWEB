@@ -32,6 +32,9 @@ export default function KanbanPage() {
     tasks,
     setTasks,
     teamProfiles,
+    rosterLoaded,
+    rosterError,
+    retryRoster,
     isLive,
     loadError,
     overflowCount,
@@ -543,6 +546,9 @@ export default function KanbanPage() {
           taskId={editingTaskId}
           tasks={tasks}
           teamProfiles={teamProfiles}
+          rosterLoaded={rosterLoaded}
+          rosterError={rosterError}
+          onRetryRoster={retryRoster}
           canEdit={canEdit}
           canUseAi={canUseAi}
           user={user}
@@ -566,6 +572,9 @@ export default function KanbanPage() {
           taskId={null}
           tasks={tasks}
           teamProfiles={teamProfiles}
+          rosterLoaded={rosterLoaded}
+          rosterError={rosterError}
+          onRetryRoster={retryRoster}
           canEdit={canEdit}
           canUseAi={canUseAi}
           user={user}

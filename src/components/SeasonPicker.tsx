@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useId } from "react";
+import { useState, useEffect, useId } from "react";
 import { fetchPublicSeasons, type PublicSeason } from "@/lib/publicContentApi";
 
 type Season = Pick<PublicSeason, "startYear" | "endYear" | "challengeName">;

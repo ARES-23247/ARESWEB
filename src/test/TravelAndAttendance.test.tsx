@@ -46,7 +46,7 @@ describe("Phase 2 — Travel Readiness & Fast Lab Attendance UI", () => {
               memberType: "student",
               subteams: ["software"],
               tshirtSize: "m",
-              dietaryRestrictions: ["Vegetarian"],
+              hasDietaryRestrictions: true,
               hasEmergencyContact: true,
               firstConsentVerified: false,
               firstConsentUpdatedAt: "",
@@ -159,6 +159,52 @@ describe("Phase 2 — Travel Readiness & Fast Lab Attendance UI", () => {
       expect(authenticatedFetch).toHaveBeenCalledWith(
         "/api/calendar/manage/practice_nov10/roll-call",
         expect.objectContaining({ method: "PUT" }),
+      );
+    });
+  });
+
+  it("supports quick check-in when current user is in displayedMembers even if omitted from teamMembers", async () => {
+    vi.mocked(authenticatedFetch).mockResolvedValueOnce(
+      jsonResponse({
+        success: true,
+        userId: "coach_self",
+        attended: true,
+      }),
+    );
+    render(
+      <EventFormRoster
+        editId="practice_nov10"
+        signups={[]}
+        isAdmin={true}
+        canManageAttendance={true}
+        formIsPotluck={0}
+        formIsVolunteer={0}
+        user={{ uid: "coach_self" } as never}
+        userNickname="CoachSelf"
+        teamMembers={[]}
+        displayedMembers={[
+          { uid: "coach_self", nickname: "CoachSelf", avatar: "" },
+        ]}
+        setRevertAlert={vi.fn()}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText(/Select Team Member to Check In/i), {
+      target: { value: "coach_self" },
+    });
+    const enabledCheckInBtn = screen
+      .getAllByRole("button", { name: /^Check In$/i })
+      .find((btn) => !(btn as HTMLButtonElement).disabled);
+    expect(enabledCheckInBtn).toBeDefined();
+    fireEvent.click(enabledCheckInBtn!);
+
+    await waitFor(() => {
+      expect(authenticatedFetch).toHaveBeenCalledWith(
+        "/api/calendar/manage/practice_nov10/roll-call",
+        expect.objectContaining({
+          method: "PUT",
+          body: expect.stringContaining("coach_self"),
+        }),
       );
     });
   });

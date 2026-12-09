@@ -142,4 +142,31 @@ describe("BIOBUZZ room authority",()=>{
   expect(afterInterrupt.session.roomId).not.toBe(nextMatch.session.roomId);
   h.rooms.close();
  });
+ it("retains a finished room while persistence is in flight so failed attempts can retry (FA-22)",async()=>{
+  let rejectFirst!:(err:Error)=>void;
+  const persist=vi.fn()
+    .mockImplementationOnce(()=>new Promise<void>((_res,rej)=>{rejectFirst=rej;}))
+    .mockResolvedValueOnce(undefined);
+  const h=harness(1,persist),a=h.client();
+  a.connection.receive({type:"configure",seats:["human","empty","empty","empty"]});
+  a.connection.receive({type:"ready",auto:null});
+  a.connection.receive({type:"start"});
+  h.advance(158*60+35);
+  expect(persist).toHaveBeenCalledTimes(1);
+  // While attempt 1 is still in flight, neither leaving nor capacity pressure evicts the room.
+  a.connection.receive({type:"leave"});
+  expect(h.rooms.size).toBe(1);
+  expect(()=>h.client()).toThrow("capacity");
+  rejectFirst(new Error("transient firestore error"));
+  await Promise.resolve();
+  await Promise.resolve();
+  // Next tick triggers retry #2, which resolves and lets the empty finished room clean up.
+  h.advance(1);
+  expect(persist).toHaveBeenCalledTimes(2);
+  await Promise.resolve();
+  await Promise.resolve();
+  h.advance(1);
+  expect(h.rooms.size).toBe(0);
+  h.rooms.close();
+ });
 });

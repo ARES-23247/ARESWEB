@@ -177,13 +177,13 @@ export default function OutreachPage() {
       <OutreachVolunteerCta onRequestDemo={openModal} />
 
       {isModalOpen && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4">
+        <div data-focus-trap-root className="fixed inset-0 z-[120] flex items-center justify-center p-4">
           <div aria-hidden="true" className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={closeModal} />
-          <div ref={modalRef} role="dialog" aria-modal="true" aria-labelledby="outreach-dialog-title" aria-describedby="outreach-dialog-description" className="relative w-full max-w-xl bg-obsidian border border-white/10 p-8 md:p-12 ares-cut-lg shadow-2xl max-h-[90vh] overflow-y-auto z-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ares-cyan">
+          <div ref={modalRef} role="dialog" aria-modal="true" tabIndex={-1} aria-labelledby="outreach-dialog-title" aria-describedby="outreach-dialog-description" className="relative w-full max-w-xl bg-obsidian border border-white/10 p-8 md:p-12 ares-cut-lg shadow-2xl max-h-[90vh] overflow-y-auto z-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ares-cyan">
             <button type="button" aria-label="Close modal" onClick={closeModal} className="absolute top-6 right-6 rounded text-marble/75 hover:text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ares-cyan">
               <X aria-hidden="true" size={20} />
             </button>
-            <h3 id="outreach-dialog-title" className="text-2xl font-black text-white tracking-tight mb-2">Request a <span className="text-ares-gold font-bold font-heading">STEM Demo</span></h3>
+            <h2 id="outreach-dialog-title" className="text-2xl font-black text-white tracking-tight mb-2">Request a <span className="text-ares-gold font-bold font-heading">STEM Demo</span></h2>
             <p id="outreach-dialog-description" className="text-xs text-marble/75 mb-8 leading-relaxed">Provide event details below, and our student logistics leads will verify schedule availability and reach out.</p>
 
             {submitStatus === "success" ? (

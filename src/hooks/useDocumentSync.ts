@@ -1,5 +1,5 @@
 import { logger } from "@/utils/logger";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   collection,
   deleteField,
@@ -305,6 +305,7 @@ export const useDocumentSync = (
   const [revisions, setRevisions] = useState<DocRevision[]>([]);
   const [loadingRevisions, setLoadingRevisions] = useState(false);
   const [revisionError, setRevisionError] = useState<string | null>(null);
+  const revisionRequestSeqRef = useRef(0);
 
   useEffect(() => {
     setLoadingList(true);
@@ -350,6 +351,7 @@ export const useDocumentSync = (
   const fetchRevisions = useCallback(
     async (slug: string) => {
       if (!slug) return;
+      const requestSeq = ++revisionRequestSeqRef.current;
       setLoadingRevisions(true);
       setRevisionError(null);
       try {
@@ -359,12 +361,14 @@ export const useDocumentSync = (
           firestoreLimit(REVISION_PAGE_SIZE),
         );
         const snapshot = await getDocsWithTimeout(revisionsQuery);
+        if (requestSeq !== revisionRequestSeqRef.current) return;
         const list = snapshot.docs.map((revisionSnapshot) => ({
           id: revisionSnapshot.id,
           ...revisionSnapshot.data(),
         })) as DocRevision[];
         setRevisions(list);
       } catch (error) {
+        if (requestSeq !== revisionRequestSeqRef.current) return;
         const diagnostic = describeFirestoreError(
           error,
           "Loading revision history",
@@ -373,7 +377,9 @@ export const useDocumentSync = (
         setRevisionError(diagnostic);
         setRevisions([]);
       } finally {
-        setLoadingRevisions(false);
+        if (requestSeq === revisionRequestSeqRef.current) {
+          setLoadingRevisions(false);
+        }
       }
     },
     [collectionName],
@@ -442,11 +448,8 @@ export const useDocumentSync = (
           mediaPhotoIds: payload.mediaPhotoIds || [],
           ...metadata,
           editedBy: user.uid,
-          editedByName: userNickname || user.displayName || "Anonymous Member",
-          editedByAvatar:
-            userProfileAvatar ||
-            user.photoURL ||
-            `https://api.dicebear.com/9.x/bottts/svg?seed=${user.uid}`,
+          editedByName: userNickname?.trim() || "ARES Member",
+          editedByAvatar: userProfileAvatar?.trim() || "",
           timestamp: now,
         }
       : null;

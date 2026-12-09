@@ -17,8 +17,9 @@ vi.mock("../../lib/zulip", () => ({ sendZulipAlert: mockSendZulipAlert }));
 
 import inquiriesRouter from "../inquiries";
 
-// Set encryption secret for tests (avoiding blacklisted keys)
+// Set encryption and abuse HMAC secrets for tests (avoiding blacklisted keys)
 process.env.ENCRYPTION_SECRET = "a_very_strong_secret_that_is_at_least_32_characters_long_for_testing_purposes";
+process.env.ABUSE_HMAC_SECRET = "a_very_strong_abuse_hmac_secret_that_is_at_least_32_characters_long_testing";
 
 // Mock crypto module
 vi.mock("../../lib/crypto", () => ({
@@ -35,12 +36,14 @@ vi.mock("../../lib/firebase-admin", () => {
   const mockUpdate = vi.fn();
   const mockDelete = vi.fn();
   
-  const mockDoc = vi.fn().mockReturnValue({
+  const quotaStore = new Map<string, Record<string, unknown>>();
+  const mockDoc = vi.fn().mockImplementation((docId?: string) => ({
+    id: docId ?? "generated-doc",
     get: mockGet,
     set: mockSet,
     update: mockUpdate,
     delete: mockDelete,
-  });
+  }));
 
   const mockCollection = vi.fn().mockReturnValue({
     doc: mockDoc,
@@ -60,12 +63,27 @@ vi.mock("../../lib/firebase-admin", () => {
     commit: mockBatchCommit,
   });
 
+  const mockRunTransaction = vi.fn().mockImplementation(async (callback: (tx: any) => Promise<unknown>) => {
+    const tx = {
+      get: async (ref: { id?: string }) => {
+        const stored = ref?.id ? quotaStore.get(ref.id) : undefined;
+        return { exists: stored !== undefined, data: () => stored };
+      },
+      set: (ref: { id?: string }, data: Record<string, unknown>) => {
+        if (ref?.id) quotaStore.set(ref.id, data);
+      },
+    };
+    return callback(tx);
+  });
+
   const mockGetUserByEmail = vi.fn();
 
   return {
     adminDb: {
       collection: mockCollection,
       batch: mockBatch,
+      runTransaction: mockRunTransaction,
+      __resetQuotaStore: () => quotaStore.clear(),
     },
     adminAuth: {
       getUserByEmail: mockGetUserByEmail,
@@ -83,6 +101,7 @@ describe("Inquiries Router Backend Endpoints", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    (adminDb as any).__resetQuotaStore?.();
 
         req = {
       params: {},
@@ -463,6 +482,41 @@ describe("Inquiries Router Backend Endpoints", () => {
       expect(adminDb.batch).not.toHaveBeenCalled();
       expect(res.json).not.toHaveBeenCalled();
     });
+
+    it("unarchives user_profiles when re-approving an archived account", async () => {
+      const handler = getHandler("/:id/approve-account", "post");
+      req.params.id = "inq_reapprove";
+
+      const mockDoc = adminDb.collection("inquiries").doc as any;
+      mockDoc().get
+        .mockResolvedValueOnce({
+          exists: true,
+          data: () => ({
+            name: "encrypted:Returning Student",
+            email: "encrypted:returning@student.com",
+            type: "student",
+            status: "pending",
+          }),
+        })
+        .mockResolvedValueOnce({
+          exists: true,
+          data: () => ({ role: "member", isDeleted: 1 }),
+        });
+      vi.mocked(adminAuth.getUserByEmail).mockResolvedValueOnce({
+        uid: "archived-uid",
+        email: "returning@student.com",
+      } as never);
+
+      await handler(req, res, next);
+
+      const batchInstance = (adminDb.batch as any)();
+      expect(batchInstance.set).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "archived-uid" }),
+        expect.objectContaining({ isDeleted: 0, archivedAt: null }),
+        { merge: true },
+      );
+      expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ success: true }));
+    });
   });
 
   describe("Inquiry archive lifecycle", () => {
@@ -709,6 +763,7 @@ describe("Inquiry submission complete Express chain", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    (adminDb as any).__resetQuotaStore?.();
     process.env.ENFORCE_APP_CHECK = "true";
     delete process.env.FUNCTIONS_EMULATOR;
     vi.mocked(adminAppCheck.verifyToken).mockReset();
@@ -833,4 +888,30 @@ describe("Inquiry submission complete Express chain", () => {
       expect(content).not.toContain("@**all**");
     },
   );
+
+  it("enforces a distributed anonymous quota of 5 submissions per hour per client IP", async () => {
+    for (let i = 0; i < 5; i += 1) {
+      vi.mocked(adminAppCheck.verifyToken).mockResolvedValueOnce({
+        appId: "1:205869391101:web:ca1bb24da790e4904ff294",
+      } as never);
+      const okRes = await postInquiry({
+        type: "general",
+        name: `Applicant ${i}`,
+        email: `applicant${i}@example.test`,
+        metadata: {},
+      }, "valid-app-check-token");
+      expect(okRes.status).toBe(200);
+    }
+
+    vi.mocked(adminAppCheck.verifyToken).mockResolvedValueOnce({
+      appId: "1:205869391101:web:ca1bb24da790e4904ff294",
+    } as never);
+    const blocked = await postInquiry({
+      type: "general",
+      name: "Applicant 6",
+      email: "applicant6@example.test",
+      metadata: {},
+    }, "valid-app-check-token");
+    expect(blocked.status).toBe(429);
+  });
 });

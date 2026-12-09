@@ -1,6 +1,5 @@
 "use client";
 
-import React from "react";
 import TournamentsManager from "@/components/dashboard/TournamentsManager";
 import SEO from "@/components/SEO";
 

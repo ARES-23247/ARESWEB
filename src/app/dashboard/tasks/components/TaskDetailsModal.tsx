@@ -32,6 +32,9 @@ interface TaskDetailsModalProps {
   taskId: string | null;
   tasks: TaskItem[];
   teamProfiles: MemberProfile[];
+  rosterLoaded?: boolean;
+  rosterError?: string | null;
+  onRetryRoster?: () => void;
   canEdit: boolean;
   canUseAi: boolean;
   user: User | null;
@@ -50,6 +53,9 @@ export default function TaskDetailsModal({
   taskId,
   tasks,
   teamProfiles,
+  rosterLoaded = true,
+  rosterError = null,
+  onRetryRoster,
   canEdit,
   canUseAi,
   user,
@@ -541,41 +547,59 @@ export default function TaskDetailsModal({
                   Tip: Leave unselected when creating a task to automatically assign it to yourself.
                 </p>
               )}
-              <div className="bg-black/35 border border-white/10 rounded-lg p-3 max-h-36 overflow-y-auto space-y-1.5 scrollbar-thin scrollbar-thumb-white/5 scrollbar-track-transparent">
-                {teamProfiles.map((member) => {
-                  const isAssigned = modalAssignees.includes(member.uid);
-                  return (
-                    <label
-                      key={member.uid}
-                      className="flex items-center gap-2 text-xs text-marble/80 cursor-pointer select-none hover:text-white"
+              {rosterError ? (
+                <div
+                  role="alert"
+                  className="bg-ares-red/10 border border-ares-red/35 rounded-lg p-3 flex items-center justify-between gap-3 text-xs text-white"
+                >
+                  <span>Team roster unavailable ({rosterError}). Existing assignees are preserved.</span>
+                  {onRetryRoster && (
+                    <button
+                      type="button"
+                      onClick={onRetryRoster}
+                      className="shrink-0 rounded border border-white/20 bg-black/40 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white hover:border-ares-gold hover:text-ares-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ares-cyan"
                     >
-                      <input
-                        type="checkbox"
-                        checked={isAssigned}
-                        disabled={!canEdit}
-                        onChange={() => {
-                          if (isAssigned) {
-                            setModalAssignees(
-                              modalAssignees.filter(
-                                (uid: string) => uid !== member.uid,
-                              ),
-                            );
-                          } else {
-                            setModalAssignees([...modalAssignees, member.uid]);
-                          }
-                        }}
-                        className="rounded bg-black border-white/25 text-ares-red focus:ring-0 focus:ring-offset-0 disabled:opacity-50"
-                      />
-                      <img
-                        src={member.avatar}
-                        alt={member.nickname}
-                        className="w-4 h-4 rounded-full object-contain shrink-0 bg-black/50"
-                      />
-                      <span className="truncate">{member.nickname}</span>
-                    </label>
-                  );
-                })}
-              </div>
+                      Retry
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="bg-black/35 border border-white/10 rounded-lg p-3 max-h-36 overflow-y-auto space-y-1.5 scrollbar-thin scrollbar-thumb-white/5 scrollbar-track-transparent">
+                  {teamProfiles.map((member) => {
+                    const isAssigned = modalAssignees.includes(member.uid);
+                    return (
+                      <label
+                        key={member.uid}
+                        className="flex items-center gap-2 text-xs text-marble/80 cursor-pointer select-none hover:text-white"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={isAssigned}
+                          disabled={!canEdit}
+                          onChange={() => {
+                            if (isAssigned) {
+                              setModalAssignees(
+                                modalAssignees.filter(
+                                  (uid: string) => uid !== member.uid,
+                                ),
+                              );
+                            } else {
+                              setModalAssignees([...modalAssignees, member.uid]);
+                            }
+                          }}
+                          className="rounded bg-black border-white/25 text-ares-red focus:ring-0 focus:ring-offset-0 disabled:opacity-50"
+                        />
+                        <img
+                          src={member.avatar}
+                          alt={member.nickname}
+                          className="w-4 h-4 rounded-full object-contain shrink-0 bg-black/50"
+                        />
+                        <span className="truncate">{member.nickname}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             <div>
@@ -607,6 +631,7 @@ export default function TaskDetailsModal({
                 />
 
                 {(() => {
+                  if (!rosterLoaded || rosterError) return null;
                   const knownUids = new Set(teamProfiles.map((p) => p.uid));
                   const unknownAssignees = (task.assignees || []).filter(
                     (uid) => !knownUids.has(uid),
@@ -623,7 +648,7 @@ export default function TaskDetailsModal({
                         longer match the team roster. Remove them below.
                       </p>
                       <div className="flex flex-wrap gap-1.5">
-                        {unknownAssignees.map((uid) => (
+                        {unknownAssignees.map((uid, idx) => (
                           <button
                             key={uid}
                             type="button"
@@ -634,9 +659,9 @@ export default function TaskDetailsModal({
                             }
                             disabled={!canEdit}
                             className="bg-ares-gold/10 border border-ares-gold/30 text-ares-gold text-[10px] font-bold px-2 py-1 rounded inline-flex items-center gap-1 cursor-pointer hover:bg-ares-gold/20 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ares-cyan"
-                            aria-label={`Remove unknown assignee ${uid}`}
+                            aria-label={`Remove former member #${idx + 1}`}
                           >
-                            {uid} <X size={10} aria-hidden="true" />
+                            Former member #{idx + 1} <X size={10} aria-hidden="true" />
                           </button>
                         ))}
                       </div>

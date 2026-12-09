@@ -142,4 +142,31 @@ describe("useFocusTrap", () => {
     expect(outside).toHaveFocus();
     vi.useRealTimers();
   });
+
+  it("sets fallback tabindex=-1 and isolates siblings outside data-focus-trap-root", () => {
+    function IsolatedDialog({ open }: { open: boolean }) {
+      const dialogRef = useFocusTrap(open, vi.fn());
+      return (
+        <div>
+          <main data-testid="bg-landmark">Background content</main>
+          {open && (
+            <div data-focus-trap-root>
+              <div ref={dialogRef} data-testid="dialog-body">
+                <button type="button">Inside</button>
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    const view = render(<IsolatedDialog open />);
+    expect(screen.getByTestId("dialog-body")).toHaveAttribute("tabindex", "-1");
+    expect(screen.getByTestId("bg-landmark")).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByTestId("bg-landmark")).toHaveProperty("inert", true);
+
+    view.rerender(<IsolatedDialog open={false} />);
+    expect(screen.getByTestId("bg-landmark")).not.toHaveAttribute("aria-hidden");
+    expect(screen.getByTestId("bg-landmark")).not.toHaveProperty("inert", true);
+  });
 });

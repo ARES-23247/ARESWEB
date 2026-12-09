@@ -88,7 +88,9 @@ router.get("/", asyncHandler(async (req, res) => {
     success: true,
     transactions,
     hasMore,
-    nextCursor: hasMore ? documents.at(-1)?.id ?? scanCursor?.id ?? null : null,
+    nextCursor: hasMore
+      ? (validDocs.length > limitValue ? documents.at(-1)?.id ?? null : scanCursor?.id ?? null)
+      : null,
   });
 }));
 

@@ -73,8 +73,13 @@ describe("linkAuthorizedUserByEmail", () => {
     expect(mockBatchCommit).toHaveBeenCalled();
   });
 
-  it("deletes but does not inherit an archived pre-authorization or its orphan profile", async () => {
-    mockWhereGet.mockResolvedValue({ docs: [orphanDoc("generated-id", { email: "gone@team.org", role: "member", isDeleted: 1 })] });
+  it("ignores an archived pre-authorization without inheriting or deleting its audit trail", async () => {
+    mockWhereGet.mockResolvedValue({
+      docs: [
+        orphanDoc("generated-id", { email: "gone@team.org", role: "member", isDeleted: 1 }),
+        orphanDoc("generated-id-bool", { email: "gone@team.org", role: "member", isDeleted: true }),
+      ],
+    });
     mockDoc.mockImplementation((id: string) => ({
       id,
       get: vi.fn().mockResolvedValue({
@@ -85,9 +90,10 @@ describe("linkAuthorizedUserByEmail", () => {
 
     const linked = await linkAuthorizedUserByEmail({ uid: "uid-1", email: "gone@team.org", emailVerified: true });
 
-    expect(linked).toBe(true);
-    expect(mockBatchDelete).toHaveBeenCalledTimes(2);
+    expect(linked).toBe(false);
+    expect(mockBatchDelete).not.toHaveBeenCalled();
     expect(mockBatchSet).not.toHaveBeenCalled();
+    expect(mockBatchCommit).not.toHaveBeenCalled();
   });
 
   it("does nothing when the authorization is already keyed to the uid", async () => {

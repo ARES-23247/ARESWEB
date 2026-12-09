@@ -11,11 +11,13 @@ import {
   enqueueTournamentMutation,
   flushTournamentOutbox,
   generateOutboxId,
+  isAuthExpiredOutboxError,
   isPermanentOutboxError,
   listTournamentOutbox,
   PIT_OUTBOX_CHANGED_EVENT,
   PitOutboxQuotaError,
   type PitOutboxMutation,
+  type PitStateOutboxPayload,
 } from "@/lib/pitModeOutbox";
 import {
   saveTournamentPitState,
@@ -25,7 +27,6 @@ import {
 import type {
   StandEndgameTier,
   StandPenaltyTier,
-  TournamentPitState,
   TournamentScoutingBundle,
 } from "@/types/tournament";
 
@@ -35,9 +36,7 @@ interface TournamentScoutingHubProps {
   scoutingBundle: TournamentScoutingBundle | undefined;
   isLoading: boolean;
   onRefresh: () => void;
-  onSavePitState?: (
-    next: Pick<TournamentPitState, "checklists" | "batteries" | "triageItems">,
-  ) => Promise<void>;
+  onSavePitState?: (next: PitStateOutboxPayload) => Promise<void>;
 }
 
 export function TournamentScoutingHub({
@@ -122,13 +121,30 @@ export function TournamentScoutingHub({
   }, [onRefresh, onSavePitState, tournamentId, userUid]);
 
   useEffect(() => {
-    const syncList = () => setOutbox(listTournamentOutbox(tournamentId, userUid));
-    syncList();
+    setOutbox(listTournamentOutbox(tournamentId, userUid));
+    const syncList = (event: Event) => {
+      setOutbox(listTournamentOutbox(tournamentId, userUid));
+      const detail = (
+        event as CustomEvent<{
+          tournamentId?: string;
+          flushedKinds?: Array<PitOutboxMutation["kind"]>;
+        }>
+      ).detail;
+      if (
+        !flushingRef.current &&
+        detail?.tournamentId === tournamentId &&
+        detail.flushedKinds?.some(
+          (kind) => kind === "pit_scouting" || kind === "stand_scouting",
+        )
+      ) {
+        onRefresh();
+      }
+    };
     window.addEventListener(PIT_OUTBOX_CHANGED_EVENT, syncList);
     return () => {
       window.removeEventListener(PIT_OUTBOX_CHANGED_EVENT, syncList);
     };
-  }, [tournamentId, userUid]);
+  }, [onRefresh, tournamentId, userUid]);
 
   useEffect(() => {
     const handleOnline = () => {
@@ -172,6 +188,7 @@ export function TournamentScoutingHub({
         );
         return;
       }
+      const authExpired = isAuthExpiredOutboxError(err);
       try {
         const nextQueue = enqueueTournamentMutation(
           {
@@ -184,7 +201,9 @@ export function TournamentScoutingHub({
         );
         setOutbox(nextQueue);
         setStatusBanner(
-          "Venue network unreachable — saved to Offline Pit Outbox and will sync automatically.",
+          authExpired
+            ? "Your sign-in session expired. Observation saved to Offline Pit Outbox — sign in again to upload."
+            : "Venue network unreachable — saved to Offline Pit Outbox and will sync automatically.",
         );
       } catch (queueErr) {
         setStatusBanner(
@@ -238,6 +257,7 @@ export function TournamentScoutingHub({
         );
         return;
       }
+      const authExpired = isAuthExpiredOutboxError(err);
       try {
         const nextQueue = enqueueTournamentMutation(
           {
@@ -249,7 +269,9 @@ export function TournamentScoutingHub({
         );
         setOutbox(nextQueue);
         setStatusBanner(
-          "Venue network unreachable — Pit Scouting card queued in Offline Pit Outbox.",
+          authExpired
+            ? "Your sign-in session expired. Pit Scouting card queued in Offline Pit Outbox — sign in again to upload."
+            : "Venue network unreachable — Pit Scouting card queued in Offline Pit Outbox.",
         );
       } catch (queueErr) {
         setStatusBanner(

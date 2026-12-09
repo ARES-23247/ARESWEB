@@ -223,7 +223,7 @@ export default function GalleryPage() {
                     onChange={(event) => setSearchQuery(event.target.value)}
                     aria-label="Search photos by title, description, or location"
                     placeholder="Search photos..."
-                    className="w-full rounded-lg border border-white/10 bg-black/30 py-2 pl-8 pr-3 text-xs text-white placeholder:text-marble/45 focus:border-ares-gold/50 focus:outline-none"
+                    className="w-full rounded-lg border border-white/10 bg-black/30 py-2 pl-8 pr-3 text-xs text-white placeholder:text-marble/60 focus:border-ares-gold/50 focus:outline-none"
                   />
                 </div>
                 <span className="shrink-0 font-mono text-[10px] font-bold uppercase tracking-wider text-marble/60">

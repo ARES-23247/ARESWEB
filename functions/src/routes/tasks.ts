@@ -1,7 +1,8 @@
 import express from "express";
 import rateLimit from "express-rate-limit";
 import { ensureTeamMember } from "../middleware/auth";
-import { sanitizeZulipUserText, sendZulipMessage } from "../lib/zulip";
+import { escapeZulipMarkdown, sanitizeZulipUserText, sendZulipMessage } from "../lib/zulip";
+import { adminDb } from "../lib/firebase-admin";
 import { sanitizeZulipInlineText } from "../lib/taskDigest";
 import { asyncHandler } from "../lib/utils";
 import { ApiError } from "../middleware/errorHandler";
@@ -35,13 +36,22 @@ const notificationSchema = z.object({
   dueDate: z.string().date().optional(),
 }).strict();
 
-function safeAuthorLabel(req: AuthenticatedRequest): string {
-  const claimedName = typeof req.user?.name === "string" ? req.user.name.trim() : "";
-  const normalized = claimedName
-    .replace(/[\r\n*_`<>]/g, "")
-    .replace(/@/g, "@\u200B")
-    .slice(0, 80);
-  return normalized || "ARES Team Member";
+async function resolveAuthorLabel(uid: string | undefined): Promise<string> {
+  if (!uid) return "ARES Team Member";
+  try {
+    const profileSnap = await adminDb.collection("user_profiles").doc(uid).get();
+    const rawNickname = typeof profileSnap.data()?.nickname === "string"
+      ? profileSnap.data()!.nickname.trim()
+      : "";
+    if (!rawNickname || rawNickname.includes("@")) return "ARES Team Member";
+    const cleaned = rawNickname
+      .replace(/[\r\n\u202a-\u202e\u2066-\u2069]+/g, " ")
+      .trim()
+      .slice(0, 80);
+    return cleaned ? escapeZulipMarkdown(cleaned) : "ARES Team Member";
+  } catch {
+    return "ARES Team Member";
+  }
 }
 
 // POST /api/tasks/comment
@@ -49,7 +59,7 @@ router.post("/comment", ensureTeamMember, asyncHandler(async (req: Authenticated
   const parsed = commentSchema.safeParse(req.body);
   if (!parsed.success) throw new ApiError(400, "Enter a valid task comment.");
   const { taskId, content } = parsed.data;
-  const author = safeAuthorLabel(req);
+  const author = await resolveAuthorLabel(req.user?.uid);
 
   const streamName = process.env.ZULIP_KANBAN_STREAM || "kanban";
   const topic = `Task-${taskId}`;

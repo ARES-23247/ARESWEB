@@ -1,3 +1,4 @@
+import { escapeSpreadsheetCsvCell } from "@/lib/outreachExport";
 import type { TournamentMatch } from "@/types/tournament";
 
 const CSV_HEADERS = [
@@ -13,10 +14,10 @@ const CSV_HEADERS = [
 ] as const;
 
 function csvCell(value: string | number | null | undefined): string {
-  const raw = value == null ? "" : String(value).replace(/\r\n?/g, "\n");
-  const protectedValue =
-    typeof value === "string" && /^[\t ]*[=+\-@]/.test(raw) ? `'${raw}` : raw;
-  return `"${protectedValue.replace(/"/g, '""')}"`;
+  if (typeof value === "number") {
+    return `"${Number.isFinite(value) ? value : ""}"`;
+  }
+  return escapeSpreadsheetCsvCell(value, { preserveNewlines: true });
 }
 
 export function buildTournamentMatchCsv(matches: readonly TournamentMatch[]): string {

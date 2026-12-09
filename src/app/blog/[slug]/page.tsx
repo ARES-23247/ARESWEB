@@ -165,25 +165,25 @@ export default function BlogPostPage() {
         }}
       />
       {/* ─── STANDALONE BLOG HERO ─── */}
-      <section className="relative w-full h-[50vh] min-h-[400px] flex items-center overflow-hidden bg-obsidian border-b-4 border-ares-cyan">
-        <BlogThumbnailImage
-          title={post.title}
-          thumbnail={post.thumbnail}
-          author={post.author}
-          date={post.date}
-          loading="eager"
-          fetchPriority="high"
-          className="absolute inset-0 h-full w-full object-cover opacity-60 mix-blend-luminosity"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-obsidian via-obsidian/70 to-transparent"></div>
+      <section className="relative w-full min-h-[400px] flex items-center bg-obsidian border-b-4 border-ares-cyan pt-24 pb-12">
+        <div className="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
+          <BlogThumbnailImage
+            title={post.title}
+            thumbnail={post.thumbnail}
+            author={post.author}
+            date={post.date}
+            loading="eager"
+            fetchPriority="high"
+            className="absolute inset-0 h-full w-full object-cover opacity-60 mix-blend-luminosity"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-obsidian via-obsidian/70 to-transparent" />
+          {/* Motif: Glowing orb overlay */}
+          <div
+            className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[80vh] h-[80vh] rounded-full border border-ares-cyan/10 shadow-[0_0_120px_rgba(0,192,192,0.15)] pointer-events-none mix-blend-screen"
+          />
+        </div>
 
-        {/* Motif: Glowing orb overlay */}
-        <div
-          className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[80vh] h-[80vh] rounded-full border border-ares-cyan/10 shadow-[0_0_120px_rgba(0,192,192,0.15)] pointer-events-none mix-blend-screen"
-          aria-hidden="true"
-        ></div>
-
-        <div className="relative z-10 max-w-4xl mx-auto px-6 w-full mt-16">
+        <div className="relative z-10 max-w-4xl mx-auto px-6 w-full">
           <Link
             to="/blog"
             className="text-ares-gold hover:text-white uppercase tracking-widest text-xs font-bold transition-all flex items-center gap-2 mb-6 w-fit"

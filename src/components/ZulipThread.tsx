@@ -179,7 +179,7 @@ export default function ZulipThread({ stream, topic, className }: ZulipThreadPro
             onChange={(e) => setMessage(e.target.value)}
             placeholder={`Reply to #${stream} > ${topic}...`}
             aria-label="Message content"
-            className="flex-grow bg-black/40 border border-white/10 rounded-lg px-4 py-2 text-white placeholder-white/30 focus:outline-none focus:border-ares-cyan"
+            className="flex-grow bg-black/40 border border-white/10 rounded-lg px-4 py-2 text-white placeholder-marble/60 focus:outline-none focus:border-ares-cyan"
             disabled={isSending}
           />
           <button

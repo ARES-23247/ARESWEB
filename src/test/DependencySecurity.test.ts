@@ -85,7 +85,7 @@ describe("dependency security contracts", () => {
 
   it("enforces bounded filter depth and CommonJS/null-prototype patches for CLI dependencies", async () => {
     const workspace = readFileSync(resolve(workspaceRoot, "pnpm-workspace.yaml"), "utf8");
-    expect(workspace).toContain("minimatch@11.0.4: patches/minimatch@11.0.4.patch");
+    expect(workspace).toContain("minimatch@11.0.11: patches/minimatch@11.0.11.patch");
     expect(workspace).toContain("deepmerge@4.3.1: patches/deepmerge@4.3.1.patch");
 
     const { pick } = firebaseRequire("stream-json/filters/pick.js") as {

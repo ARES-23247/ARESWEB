@@ -197,7 +197,7 @@ router.get("/", ensureTeamMember, asyncHandler(async (req, res) => {
   const hasMore = visible.length > limit || (!exhausted && scanned >= MAX_ALBUM_SCAN_DOCUMENTS);
   const page = visible.slice(0, limit);
   const nextCursor = hasMore
-    ? (page.length > 0 ? page[page.length - 1]?.id ?? null : scanCursor?.id ?? null)
+    ? (visible.length > limit ? page[page.length - 1]?.id ?? null : scanCursor?.id ?? null)
     : null;
   res.json({
     albums: page.map((doc) => albumDto(doc.id, doc.data())),

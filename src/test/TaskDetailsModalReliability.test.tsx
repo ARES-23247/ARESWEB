@@ -317,4 +317,38 @@ describe("TaskDetailsModal reliability", () => {
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  it("shows roster error with retry, hides Unknown assignees during roster failures, and never exposes raw Firebase UIDs", () => {
+    const onRetryRoster = vi.fn();
+    const { rerender, props } = renderModal({
+      tasks: [{ ...existingTask, assignees: ["uid-secret-student-42"] }],
+      teamProfiles: [],
+      rosterLoaded: false,
+      rosterError: "HTTP 500: Internal Server Error",
+      onRetryRoster,
+    });
+
+    expect(screen.getByText(/Team roster unavailable/i)).toBeInTheDocument();
+    expect(screen.getByText(/HTTP 500: Internal Server Error/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Unknown assignees/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/uid-secret-student-42/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Retry/i }));
+    expect(onRetryRoster).toHaveBeenCalledOnce();
+
+    // When roster IS loaded and UID is a departed member, show opaque Former member label instead of raw UID
+    rerender(
+      <TaskDetailsModal
+        {...props}
+        tasks={[{ ...existingTask, assignees: ["uid-secret-student-42"] }]}
+        teamProfiles={[{ uid: "active-1", nickname: "ActiveBot", avatar: "" }]}
+        rosterLoaded={true}
+        rosterError={null}
+      />,
+    );
+
+    expect(screen.getByText(/Unknown assignees/i)).toBeInTheDocument();
+    expect(screen.getByText(/Former member #1/i)).toBeInTheDocument();
+    expect(screen.queryByText(/uid-secret-student-42/)).not.toBeInTheDocument();
+  });
 });

@@ -149,6 +149,10 @@ describe("Photos upload route", () => {
     [imageBody({ mimeType: "image/gif" }), 400, "JPEG, PNG, or WebP"],
     [imageBody({ albumId: "bad/album" }), 400, "Invalid album ID"],
     [imageBody({ fileBase64: "" }), 400, "Missing required fields"],
+    [imageBody({ fileBase64: 12345 }), 400, "Missing required fields"],
+    [imageBody({ filename: { evil: true } }), 400, "Missing required fields"],
+    [imageBody({ mimeType: ["image/jpeg"] }), 400, "Missing required fields"],
+    [imageBody({ albumId: 999 }), 400, "Invalid album ID"],
   ])("rejects invalid upload %#", async (body, status, message) => {
     await expect(handler()({ body }, response())).rejects.toMatchObject({ status, message: expect.stringContaining(message), });
   });

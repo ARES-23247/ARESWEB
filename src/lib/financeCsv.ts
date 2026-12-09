@@ -1,3 +1,5 @@
+import { escapeSpreadsheetCsvCell } from "@/lib/outreachExport";
+
 export interface FinanceCsvRecord {
   id: string;
   amount: number;
@@ -17,20 +19,23 @@ const CSV_HEADERS = [
   "Season",
 ] as const;
 
-function isPureNumber(value: string): boolean {
-  const trimmed = value.trim();
-  if (!trimmed) return false;
-  return Number.isFinite(Number(trimmed));
+function isSignedDecimalLiteral(value: string): boolean {
+  if (!value) return false;
+  const unsigned = value.startsWith("-") ? value.slice(1) : value;
+  const parts = unsigned.split(".");
+  if (parts.length > 2) return false;
+  return parts.every((part) => part.length > 0 && /^\d+$/u.test(part));
 }
 
 function csvCell(value: string | number | null | undefined): string {
   if (typeof value === "number") {
     return `"${Number.isFinite(value) ? value : ""}"`;
   }
-  const raw = value == null ? "" : String(value).replace(/\r\n?/g, "\n");
-  const protectedValue =
-    !isPureNumber(raw) && /^[\t ]*[=+\-@]/.test(raw) ? `'${raw}` : raw;
-  return `"${protectedValue.replace(/"/g, '""')}"`;
+  const raw = value == null ? "" : String(value);
+  if (isSignedDecimalLiteral(raw)) {
+    return `"${raw}"`;
+  }
+  return escapeSpreadsheetCsvCell(raw, { preserveNewlines: true });
 }
 
 export function buildFinanceCsv(transactions: readonly FinanceCsvRecord[]): string {

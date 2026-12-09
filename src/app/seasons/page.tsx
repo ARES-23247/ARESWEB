@@ -255,8 +255,9 @@ export default function SeasonsPage() {
             <div className="absolute left-0 md:left-1/2 top-0 bottom-0 w-px bg-gradient-to-b from-ares-red via-ares-gold to-ares-bronze md:-translate-x-1/2 opacity-20" />
 
             {isLoadingSeasons ? (
-              <div className="flex justify-center py-20">
-                <div className="w-10 h-10 border-2 border-white/10 border-t-ares-red rounded-full animate-spin" />
+              <div role="status" aria-live="polite" className="flex justify-center py-20">
+                <div aria-hidden="true" className="w-10 h-10 border-2 border-white/10 border-t-ares-red rounded-full animate-spin" />
+                <span className="sr-only">Loading season dossiers...</span>
               </div>
             ) : seasonsError ? (
               <PublicDataState

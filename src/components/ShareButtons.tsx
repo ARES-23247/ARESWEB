@@ -67,13 +67,14 @@ export default function ShareButtons({ title, description, theme = "gold" }: Sha
   return (
     <div className="border-t border-white/10 pt-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div className="space-y-1">
-        <h4 className={`text-xs font-black uppercase tracking-wider ${themeColorClass}`}>Share this page</h4>
-        <p className="text-[10px] text-marble/60">Spread the word about ARES 23247's engineering journey.</p>
+        <h2 className={`text-xs font-black uppercase tracking-wider ${themeColorClass}`}>Share this page</h2>
+        <p className="text-[10px] text-marble/65">Spread the word about ARES 23247's engineering journey.</p>
       </div>
       <div className="flex items-center flex-wrap gap-2 sm:gap-3">
         {/* Native Mobile Share Sheet Button */}
         {hasNativeShare && (
           <button
+            type="button"
             onClick={() => void handleNativeShare()}
             className="h-9 px-3 rounded bg-white/5 border border-white/10 flex items-center gap-1.5 text-xs font-bold text-marble/90 hover:text-ares-gold hover:border-ares-gold hover:bg-ares-gold/10 transition-all duration-300 cursor-pointer focus:outline-none focus:ring-2 focus:ring-ares-gold"
             title="Share via device menu"
@@ -156,6 +157,7 @@ export default function ShareButtons({ title, description, theme = "gold" }: Sha
 
         {/* Copy Link */}
         <button
+          type="button"
           onClick={() => void handleCopyLink()}
           className="w-9 h-9 rounded bg-white/5 border border-white/10 flex items-center justify-center text-marble/80 hover:text-ares-success hover:border-ares-success hover:bg-ares-success/10 transition-all duration-300 cursor-pointer focus:outline-none focus:ring-2 focus:ring-ares-success"
           title="Copy link"

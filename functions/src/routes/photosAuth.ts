@@ -1,6 +1,7 @@
 import express from "express";
 import rateLimit from "express-rate-limit";
 import { getGooglePhotosAccessToken } from "../lib/googleAuth";
+import { validateImageMagicBytes } from "../lib/imageImport";
 import { ensureAdmin } from "../middleware/auth";
 import { logger } from "../lib/logger";
 import { asyncHandler } from "../lib/utils";
@@ -10,6 +11,51 @@ const router = express.Router();
 const PICKER_API_BASE = "https://photospicker.googleapis.com/v1";
 const MAX_PICKER_PAGES = 10;
 const MAX_MEDIA_BYTES = 15 * 1024 * 1024;
+const ALLOWED_PROXY_IMAGE_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+]);
+const FORMAT_TO_MIME: Record<string, string> = {
+  jpg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  gif: "image/gif",
+};
+
+async function readBoundedImageBuffer(response: globalThis.Response, maxBytes: number): Promise<Buffer> {
+  const contentLength = Number(response.headers?.get?.("Content-Length"));
+  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+    throw new ApiError(413, "The selected image is too large to preview.");
+  }
+  if (!response.body) {
+    const buffer = Buffer.from(await response.arrayBuffer());
+    if (buffer.byteLength > maxBytes) {
+      throw new ApiError(413, "The selected image is too large to preview.");
+    }
+    return buffer;
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel();
+        throw new ApiError(413, "The selected image is too large to preview.");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks.map((c) => Buffer.from(c.buffer, c.byteOffset, c.byteLength)));
+}
 
 router.use(rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -208,13 +254,25 @@ router.get("/picker/media-proxy", ensureAdmin, asyncHandler(async (req, res) => 
     logger.error("photos", "Google Photos media proxy failed", { status: response.status });
     throw new ApiError(502, `Google Photos media returned HTTP ${response.status}.`);
   }
-  const contentType = response.headers.get("Content-Type") || "image/jpeg";
-  if (!contentType.startsWith("image/")) throw new ApiError(502, "Google Photos returned a non-image file.");
-  const buffer = await response.arrayBuffer();
-  if (buffer.byteLength > MAX_MEDIA_BYTES) throw new ApiError(413, "The selected image is too large to preview.");
-  res.setHeader("Content-Type", contentType);
+  const rawContentType = (response.headers.get("Content-Type") || "image/jpeg").split(";")[0].trim().toLowerCase();
+  if (!ALLOWED_PROXY_IMAGE_TYPES.has(rawContentType)) {
+    throw new ApiError(502, "Google Photos returned a non-image or unsupported file.");
+  }
+  const buffer = await readBoundedImageBuffer(response, MAX_MEDIA_BYTES);
+  const magic = validateImageMagicBytes(
+    Uint8Array.from(buffer).buffer,
+    MAX_MEDIA_BYTES,
+    ["jpg", "png", "webp", "gif"],
+  );
+  if (!magic.valid) {
+    throw new ApiError(502, "Google Photos returned invalid image data.");
+  }
+  res.setHeader("Content-Type", FORMAT_TO_MIME[magic.format] || "image/jpeg");
+  res.setHeader("Content-Disposition", "inline");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Content-Security-Policy", "default-src 'none'");
   res.setHeader("Cache-Control", "private, max-age=300");
-  res.send(Buffer.from(buffer));
+  res.send(buffer);
 }));
 
 router.get("/picker/:sessionId/items", ensureAdmin, asyncHandler(async (req, res) => {

@@ -1,4 +1,4 @@
-import React, { Suspense, lazy } from "react";
+import { Suspense, lazy } from "react";
 import { TelemetryPanel } from "./editor/TelemetryPanel";
 import type { LogEntry, TestResult } from "./editor/SimConsole";
 

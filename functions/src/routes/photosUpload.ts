@@ -36,20 +36,26 @@ router.post(
   ensureTeamMember,
   uploadUnifiedLimiter,
   asyncHandler(async (req: AuthenticatedRequest, res) => {
-    const { fileBase64, filename, mimeType, albumId, runAiLabeling } =
-      req.body as {
-        fileBase64: string;
-        filename: string;
-        mimeType: string;
-        albumId?: string | null;
-        runAiLabeling?: boolean;
-      };
+    const body = req.body && typeof req.body === "object" && !Array.isArray(req.body)
+      ? (req.body as Record<string, unknown>)
+      : {};
+    const { fileBase64, filename, mimeType, albumId, runAiLabeling } = body;
 
-    if (!fileBase64 || !filename || !mimeType) {
+    if (
+      typeof fileBase64 !== "string" ||
+      typeof filename !== "string" ||
+      typeof mimeType !== "string" ||
+      !fileBase64 ||
+      !filename ||
+      !mimeType
+    ) {
       throw new ApiError(
         400,
         "Missing required fields: fileBase64, filename, mimeType",
       );
+    }
+    if (albumId !== undefined && albumId !== null && typeof albumId !== "string") {
+      throw new ApiError(400, "Invalid album ID.");
     }
 
     if (

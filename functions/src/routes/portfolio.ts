@@ -179,6 +179,152 @@ function safeText(value: unknown, fallback = "", max = 200): string {
   return trimmed ? trimmed.slice(0, max) : fallback;
 }
 
+function postCandidateDto(id: string, data: Record<string, unknown>): CandidateArtifactDto | null {
+  if (data.isDeleted === 1) return null;
+  const isStudio = data.importedFrom === "ares-robotics-studio";
+  const isPublished = data.status === "published";
+  if (!isStudio && !isPublished) return null;
+  const slug = safeText(data.slug, id, 160);
+  return {
+    id: `post:${id}`,
+    kind: isStudio ? "studio_notebook" : "blog_post",
+    title: safeText(data.title, "Untitled Notebook Entry", 160),
+    subtitle: isStudio ? "ARES Studio Engineering Notebook" : "Published Team Post",
+    date: safeText(data.updatedAt ?? data.createdAt, "", 40),
+    href: isPublished && slug ? `/blog/${encodeURIComponent(slug)}` : "/dashboard/blog",
+  };
+}
+
+function robotCandidateDto(id: string, data: Record<string, unknown>): CandidateArtifactDto | null {
+  if (data.isDeleted === 1) return null;
+  const season = safeText(data.seasonName ?? data.season, "FTC Robot", 40);
+  const cadCandidate = data.onshapeUrl ?? data.cadViewerUrl ?? data.cadUrl;
+  const hasCad = typeof cadCandidate === "string" && cadCandidate.startsWith("https://");
+  return {
+    id: `robot:${id}`,
+    kind: "robot",
+    title: safeText(data.name, id, 120),
+    subtitle: hasCad ? `${season} • Onshape CAD Linked` : season,
+    date: safeText(data.updatedAt ?? data.createdAt, "", 40),
+    href: `/robots/${encodeURIComponent(id)}`,
+  };
+}
+
+function taskCandidateDto(id: string, data: Record<string, unknown>): CandidateArtifactDto | null {
+  if (data.isDeleted === 1) return null;
+  if (data.status !== "completed" && data.status !== "done") return null;
+  return {
+    id: `task:${id}`,
+    kind: "task",
+    title: safeText(data.title, "Completed Engineering Task", 160),
+    subtitle: `${safeText(data.subteam ?? data.category, "Operations", 60)} • Completed`,
+    date: safeText(data.updatedAt ?? data.createdAt, "", 40),
+    href: "/dashboard/tasks",
+  };
+}
+
+function outreachCandidateDto(id: string, data: Record<string, unknown>): CandidateArtifactDto | null {
+  if (data.isDeleted === 1) return null;
+  const hours = typeof data.hours === "number" && Number.isFinite(data.hours) ? data.hours : 0;
+  const rawImpacted = data.peopleReached ?? data.impacted;
+  const impacted = typeof rawImpacted === "number" && Number.isFinite(rawImpacted) ? rawImpacted : 0;
+  return {
+    id: `outreach:${id}`,
+    kind: "outreach",
+    title: safeText(data.event ?? data.title, "Outreach Event", 160),
+    subtitle: `${hours} hrs • ${impacted} community members reached`,
+    date: safeText(data.date ?? data.createdAt, "", 40),
+    href: "/outreach",
+  };
+}
+
+function financeCandidateDto(id: string, data: Record<string, unknown>): CandidateArtifactDto | null {
+  if (data.isDeleted === 1 || data.isDeleted === true || data.status === "void") return null;
+  const amount = typeof data.amount === "number" && Number.isFinite(data.amount) ? Math.abs(data.amount) : 0;
+  const txType = data.type === "income" ? "+" : "-";
+  const category = safeText(data.category, "Budget", 60);
+  return {
+    id: `finance:${id}`,
+    kind: "finance",
+    title: safeText(data.description, category, 160),
+    subtitle: `${txType}$${amount.toFixed(0)} • ${category}`,
+    date: safeText(data.date ?? data.createdAt, "", 40),
+    href: "/finance",
+  };
+}
+
+function sponsorCandidateDto(id: string, data: Record<string, unknown>): CandidateArtifactDto | null {
+  if (data.isDeleted === 1 || data.isActive === false) return null;
+  const tier = safeText(data.tier, "Team", 40);
+  return {
+    id: `sponsor:${id}`,
+    kind: "sponsor",
+    title: safeText(data.name, "Sponsor Partner", 140),
+    subtitle: `${tier} Partner`,
+    date: safeText(data.createdAt, "", 40),
+    href: "/sponsors",
+  };
+}
+
+const ARTIFACT_COLLECTION_MAP: Record<
+  string,
+  { collection: string; toDto: (id: string, data: Record<string, unknown>) => CandidateArtifactDto | null }
+> = {
+  post: { collection: "posts", toDto: postCandidateDto },
+  robot: { collection: "robots", toDto: robotCandidateDto },
+  task: { collection: "tasks", toDto: taskCandidateDto },
+  outreach: { collection: "outreach_logs", toDto: outreachCandidateDto },
+  finance: { collection: "finance_transactions", toDto: financeCandidateDto },
+  sponsor: { collection: "sponsors", toDto: sponsorCandidateDto },
+};
+
+function collectReferencedArtifactIds(workspace: Record<string, unknown> | undefined): string[] {
+  if (!workspace) return [];
+  const ids = new Set<string>();
+  const collect = (entries: unknown) => {
+    if (!Array.isArray(entries)) return;
+    for (const entry of entries) {
+      if (!entry || typeof entry !== "object") continue;
+      const linked = (entry as { linkedArtifactIds?: unknown }).linkedArtifactIds;
+      if (!Array.isArray(linked)) continue;
+      for (const id of linked) {
+        if (typeof id === "string" && SAFE_ARTIFACT_ID.test(id)) ids.add(id);
+      }
+    }
+  };
+  collect(workspace.awards);
+  collect(workspace.pages);
+  return [...ids].slice(0, 100);
+}
+
+async function resolveMissingLinkedCandidates(
+  referencedIds: string[],
+  existingCandidates: CandidateArtifactDto[],
+): Promise<CandidateArtifactDto[]> {
+  const existingIds = new Set(existingCandidates.map((c) => c.id));
+  const missing = referencedIds.filter((id) => !existingIds.has(id));
+  if (missing.length === 0) return existingCandidates;
+
+  const extras = await Promise.all(
+    missing.map(async (artifactId) => {
+      const separator = artifactId.indexOf(":");
+      if (separator <= 0) return null;
+      const prefix = artifactId.slice(0, separator);
+      const docId = artifactId.slice(separator + 1);
+      const mapping = ARTIFACT_COLLECTION_MAP[prefix];
+      if (!mapping || !docId) return null;
+      const col = adminDb.collection(mapping.collection);
+      if (typeof col?.doc !== "function") return null;
+      const snap = await col.doc(docId).get();
+      if (!snap?.exists) return null;
+      return mapping.toDto(snap.id, (snap.data() || {}) as Record<string, unknown>);
+    }),
+  );
+
+  const resolvedExtras = extras.filter((item): item is CandidateArtifactDto => item !== null);
+  return resolvedExtras.length > 0 ? [...existingCandidates, ...resolvedExtras] : existingCandidates;
+}
+
 async function loadCandidateArtifacts(): Promise<CandidateArtifactDto[]> {
   const [postsSnap, robotsSnap, tasksSnap, outreachSnap, financeSnap, sponsorsSnap] =
     await Promise.all([
@@ -193,101 +339,31 @@ async function loadCandidateArtifacts(): Promise<CandidateArtifactDto[]> {
   const candidates: CandidateArtifactDto[] = [];
 
   for (const doc of postsSnap.docs) {
-    const data = doc.data() as Record<string, unknown>;
-    if (data.isDeleted === 1) continue;
-    const isStudio = data.importedFrom === "ares-robotics-studio";
-    const isPublished = data.status === "published";
-    if (!isStudio && !isPublished) continue;
-    const slug = safeText(data.slug, "", 160);
-    candidates.push({
-      id: `post:${doc.id}`,
-      kind: isStudio ? "studio_notebook" : "blog_post",
-      title: safeText(data.title, "Untitled Notebook Entry", 160),
-      subtitle: isStudio ? "ARES Studio Engineering Notebook" : "Published Team Post",
-      date: safeText(data.updatedAt ?? data.createdAt, "", 40),
-      href: isPublished && slug ? `/blog/${encodeURIComponent(slug)}` : "/dashboard/blog",
-    });
+    const dto = postCandidateDto(doc.id, doc.data() as Record<string, unknown>);
+    if (dto) candidates.push(dto);
   }
-
   for (const doc of robotsSnap.docs) {
-    const data = doc.data() as Record<string, unknown>;
-    if (data.isDeleted === 1) continue;
-    const season = safeText(data.seasonName ?? data.season, "FTC Robot", 40);
-    const cadCandidate = data.onshapeUrl ?? data.cadViewerUrl ?? data.cadUrl;
-    const hasCad = typeof cadCandidate === "string" && cadCandidate.startsWith("https://");
-    candidates.push({
-      id: `robot:${doc.id}`,
-      kind: "robot",
-      title: safeText(data.name, doc.id, 120),
-      subtitle: hasCad ? `${season} • Onshape CAD Linked` : season,
-      date: safeText(data.updatedAt ?? data.createdAt, "", 40),
-      href: `/robots/${encodeURIComponent(doc.id)}`,
-    });
+    const dto = robotCandidateDto(doc.id, doc.data() as Record<string, unknown>);
+    if (dto) candidates.push(dto);
   }
-
   for (const doc of tasksSnap.docs) {
-    const data = doc.data() as Record<string, unknown>;
-    if (data.isDeleted === 1) continue;
-    candidates.push({
-      id: `task:${doc.id}`,
-      kind: "task",
-      title: safeText(data.title, "Completed Engineering Task", 160),
-      subtitle: `${safeText(data.subteam ?? data.category, "Operations", 60)} • Completed`,
-      date: safeText(data.updatedAt ?? data.createdAt, "", 40),
-      href: "/dashboard/tasks",
-    });
+    const dto = taskCandidateDto(doc.id, doc.data() as Record<string, unknown>);
+    if (dto) candidates.push(dto);
   }
-
   for (const doc of outreachSnap.docs) {
-    const data = doc.data() as Record<string, unknown>;
-    if (data.isDeleted === 1) continue;
-    const hours = typeof data.hours === "number" && Number.isFinite(data.hours) ? data.hours : 0;
-    const rawImpacted = data.peopleReached ?? data.impacted;
-    const impacted =
-      typeof rawImpacted === "number" && Number.isFinite(rawImpacted) ? rawImpacted : 0;
-    candidates.push({
-      id: `outreach:${doc.id}`,
-      kind: "outreach",
-      title: safeText(data.event ?? data.title, "Outreach Event", 160),
-      subtitle: `${hours} hrs • ${impacted} community members reached`,
-      date: safeText(data.date ?? data.createdAt, "", 40),
-      href: "/outreach",
-    });
+    const dto = outreachCandidateDto(doc.id, doc.data() as Record<string, unknown>);
+    if (dto) candidates.push(dto);
   }
-
   for (const doc of financeSnap.docs) {
-    const data = doc.data() as Record<string, unknown>;
-    if (data.isDeleted === 1 || data.isDeleted === true || data.status === "void") continue;
-    const amount =
-      typeof data.amount === "number" && Number.isFinite(data.amount)
-        ? Math.abs(data.amount)
-        : 0;
-    const txType = data.type === "income" ? "+" : "-";
-    const category = safeText(data.category, "Budget", 60);
-    candidates.push({
-      id: `finance:${doc.id}`,
-      kind: "finance",
-      title: safeText(data.description, category, 160),
-      subtitle: `${txType}$${amount.toFixed(0)} • ${category}`,
-      date: safeText(data.date ?? data.createdAt, "", 40),
-      href: "/finance",
-    });
+    const dto = financeCandidateDto(doc.id, doc.data() as Record<string, unknown>);
+    if (dto) candidates.push(dto);
   }
-
   for (const doc of sponsorsSnap.docs) {
-    const data = doc.data() as Record<string, unknown>;
-    if (data.isDeleted === 1 || data.isActive === false) continue;
-    const tier = safeText(data.tier, "Team", 40);
-    candidates.push({
-      id: `sponsor:${doc.id}`,
-      kind: "sponsor",
-      title: safeText(data.name, "Sponsor Partner", 140),
-      subtitle: `${tier} Partner`,
-      date: safeText(data.createdAt, "", 40),
-      href: "/sponsors",
-    });
+    const dto = sponsorCandidateDto(doc.id, doc.data() as Record<string, unknown>);
+    if (dto) candidates.push(dto);
   }
 
+  candidates.sort((left, right) => right.date.localeCompare(left.date));
   return candidates;
 }
 
@@ -401,15 +477,19 @@ router.get(
   ensureTeamMember,
   asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
     const seasonKey = parseSeasonKey(req.params.seasonKey);
-    const [workspaceSnap, candidates] = await Promise.all([
+    const [workspaceSnap, recentCandidates] = await Promise.all([
       adminDb.collection("portfolio_workspaces").doc(seasonKey).get(),
       loadCandidateArtifacts(),
     ]);
 
-    const validIds = new Set(candidates.map((c) => c.id));
     const stored = workspaceSnap.exists
       ? (workspaceSnap.data() as Record<string, unknown>)
       : undefined;
+    const candidates = await resolveMissingLinkedCandidates(
+      collectReferencedArtifactIds(stored),
+      recentCandidates,
+    );
+    const validIds = new Set(candidates.map((c) => c.id));
 
     res.json({
       seasonKey,
@@ -427,7 +507,7 @@ router.put(
     const seasonKey = parseSeasonKey(req.params.seasonKey);
     const uid = req.user!.uid;
 
-    const [profileSnap, candidates] = await Promise.all([
+    const [profileSnap, recentCandidates] = await Promise.all([
       adminDb.collection("user_profiles").doc(uid).get(),
       loadCandidateArtifacts(),
     ]);
@@ -453,6 +533,10 @@ router.put(
       .doc(seasonKey)
       .set(toPersist, { merge: true });
 
+    const candidates = await resolveMissingLinkedCandidates(
+      collectReferencedArtifactIds(toPersist),
+      recentCandidates,
+    );
     const validIds = new Set(candidates.map((c) => c.id));
     res.json({
       success: true,

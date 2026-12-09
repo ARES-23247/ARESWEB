@@ -17,7 +17,6 @@
     "src/main.tsx",
     "src/vite-env.d.ts",
     "src/app/globals.css",
-    "src/app/layout.tsx",
     "src/app/page.tsx",
     "src/components/ui/**",
     "src/components/layout/**",
@@ -26,7 +25,6 @@
     "src/lib/firebase*",
     "src/lib/auth*",
     "src/context/**",
-    "src/contexts/**",
     "functions/src/middleware/**",
     "functions/src/apiApp.ts",
     "functions/src/apps/**",
@@ -65,10 +63,7 @@
     "docs": {
       "paths": [
         "docs/**",
-        "README.md",
-        "DEBUGGING.md",
-        "PROJECT.md",
-        "ORIGINAL_REQUEST.md"
+        "README.md"
       ],
       "e2e": [
         "e2e/public-routes.spec.ts"
@@ -138,7 +133,8 @@
         "src/test/[Bb]uzzle*"
       ],
       "e2e": [
-        "e2e/buzzle*.spec.ts"
+        "e2e/buzzle*.spec.ts",
+        "e2e/pwa.spec.ts"
       ],
       "dependsOn": [],
       "components": [
@@ -280,7 +276,8 @@
         "src/test/*Evidence*"
       ],
       "e2e": [
-        "e2e/academy.spec.ts"
+        "e2e/academy.spec.ts",
+        "e2e/public-routes.spec.ts"
       ],
       "dependsOn": [
         "editor"
@@ -378,7 +375,6 @@
         "src/app/dashboard/photos/**",
         "src/app/gallery/**",
         "src/app/videos/**",
-        "src/app/docs/**",
         "src/components/docs/**",
         "src/components/media/**",
         "functions/src/routes/photos*",
@@ -468,7 +464,9 @@
       ],
       "e2e": [
         "e2e/public-routes.spec.ts",
-        "e2e/championship.spec.ts"
+        "e2e/championship.spec.ts",
+        "e2e/video-embed.spec.ts",
+        "e2e/editor.spec.ts"
       ],
       "dependsOn": [
         "media"
@@ -484,7 +482,6 @@
       "paths": [
         "src/app/store/**",
         "src/app/finance/**",
-        "src/app/dashboard/store/**",
         "src/app/dashboard/finance/**",
         "functions/src/routes/store*",
         "functions/src/routes/finance*",
@@ -496,7 +493,8 @@
         "src/test/finance*"
       ],
       "e2e": [
-        "e2e/store.spec.ts"
+        "e2e/store.spec.ts",
+        "e2e/public-routes.spec.ts"
       ],
       "dependsOn": [],
       "components": [

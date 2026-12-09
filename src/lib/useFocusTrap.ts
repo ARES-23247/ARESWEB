@@ -72,6 +72,45 @@ export function useFocusTrap<T extends HTMLElement = HTMLDivElement>(
     const previousActiveElement = document.activeElement as HTMLElement | null;
     let redirectingFocus = false;
 
+    const initialContainer = ref.current;
+    const addedTabIndex = Boolean(
+      initialContainer && !initialContainer.hasAttribute("tabindex"),
+    );
+    if (addedTabIndex && initialContainer) {
+      initialContainer.setAttribute("tabindex", "-1");
+    }
+
+    const isolatedSiblings: Array<{
+      element: HTMLElement;
+      inert: boolean;
+      ariaHidden: string | null;
+    }> = [];
+    const trapRoot = initialContainer?.closest<HTMLElement>("[data-focus-trap-root]");
+    if (trapRoot) {
+      let current: HTMLElement | null = trapRoot;
+      while (current && current !== document.body) {
+        const parent: HTMLElement | null = current.parentElement;
+        if (!parent) break;
+        for (const child of Array.from(parent.children)) {
+          if (
+            child instanceof HTMLElement &&
+            child !== current &&
+            !child.hasAttribute("data-radix-portal") &&
+            !child.hasAttribute("data-focus-trap-root")
+          ) {
+            isolatedSiblings.push({
+              element: child,
+              inert: child.inert,
+              ariaHidden: child.getAttribute("aria-hidden"),
+            });
+            child.inert = true;
+            child.setAttribute("aria-hidden", "true");
+          }
+        }
+        current = parent;
+      }
+    }
+
     const isTopLayer = () => activeTraps.at(-1) === token;
 
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -148,6 +187,15 @@ export function useFocusTrap<T extends HTMLElement = HTMLDivElement>(
 
       const trapIndex = activeTraps.lastIndexOf(token);
       if (trapIndex >= 0) activeTraps.splice(trapIndex, 1);
+
+      if (addedTabIndex && initialContainer) {
+        initialContainer.removeAttribute("tabindex");
+      }
+      for (const { element, inert, ariaHidden } of isolatedSiblings.reverse()) {
+        element.inert = inert;
+        if (ariaHidden === null) element.removeAttribute("aria-hidden");
+        else element.setAttribute("aria-hidden", ariaHidden);
+      }
 
       if (
         previousActiveElement?.isConnected &&

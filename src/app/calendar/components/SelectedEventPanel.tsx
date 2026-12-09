@@ -1,4 +1,3 @@
-import React from "react";
 import { Link } from "react-router-dom";
 import { Calendar as CalendarIcon, Download, Info, Pencil, Clock, MapPin, Plus } from "lucide-react";
 import type { TeamEvent } from "@/types/event";

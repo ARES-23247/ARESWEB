@@ -4,6 +4,7 @@ import {
   enqueueTournamentMutation,
   flushTournamentOutbox,
   isAuthExpiredOutboxError,
+  isConflictOutboxError,
   isPermanentOutboxError,
   listTournamentOutbox,
   PIT_OUTBOX_CHANGED_EVENT,
@@ -16,56 +17,73 @@ describe("pitModeOutbox", () => {
   });
 
   it("coalesces duplicate pit_scouting for the same team and pit_state while keeping distinct stand_scouting entries", () => {
-    enqueueTournamentMutation({
-      tournamentId: "t1",
-      kind: "pit_scouting",
-      payload: {
-        teamNumber: "11115",
-        drivetrain: "Mecanum v1",
-        canClearBarrierOrTrench: false,
+    const uid = "scout-coalesce";
+    enqueueTournamentMutation(
+      {
+        tournamentId: "t1",
+        kind: "pit_scouting",
+        payload: {
+          teamNumber: "11115",
+          drivetrain: "Mecanum v1",
+          canClearBarrierOrTrench: false,
+        },
       },
-    });
-    enqueueTournamentMutation({
-      tournamentId: "t1",
-      kind: "pit_scouting",
-      payload: {
-        teamNumber: "11115",
-        drivetrain: "Mecanum v2",
-        canClearBarrierOrTrench: true,
+      uid,
+    );
+    enqueueTournamentMutation(
+      {
+        tournamentId: "t1",
+        kind: "pit_scouting",
+        payload: {
+          teamNumber: "11115",
+          drivetrain: "Mecanum v2",
+          canClearBarrierOrTrench: true,
+        },
       },
-    });
-    enqueueTournamentMutation({
-      tournamentId: "t1",
-      kind: "stand_scouting",
-      id: "stand_qm1",
-      payload: {
-        matchNumber: "QM1",
-        teamNumber: "11115",
-        alliance: "red",
-        autoScoreEstimate: 30,
-        teleopCycles: 9,
-        endgameTier: "high",
-        disconnected: false,
-        penalties: "none",
-        defenseRating: 0,
+      uid,
+    );
+    enqueueTournamentMutation(
+      {
+        tournamentId: "t1",
+        kind: "stand_scouting",
+        id: "stand_qm1",
+        payload: {
+          matchNumber: "QM1",
+          teamNumber: "11115",
+          alliance: "red",
+          autoScoreEstimate: 30,
+          teleopCycles: 9,
+          endgameTier: "high",
+          disconnected: false,
+          penalties: "none",
+          defenseRating: 0,
+        },
       },
-    });
-    enqueueTournamentMutation({
-      tournamentId: "t1",
-      kind: "pit_state",
-      payload: { checklists: { QM1: ["battery"] }, batteries: [], triageItems: [] },
-    });
-    enqueueTournamentMutation({
-      tournamentId: "t1",
-      kind: "pit_state",
-      payload: {
-        checklists: { QM1: ["battery", "gamepads"] },
-        batteries: [],
-        triageItems: [],
+      uid,
+    );
+    enqueueTournamentMutation(
+      {
+        tournamentId: "t1",
+        kind: "pit_state",
+        payload: { checklists: { QM1: ["battery"] }, batteries: [], triageItems: [] },
       },
-    });
+      uid,
+    );
+    enqueueTournamentMutation(
+      {
+        tournamentId: "t1",
+        kind: "pit_state",
+        payload: {
+          checklists: { QM1: ["battery", "gamepads"] },
+          batteries: [],
+          triageItems: [],
+          expectedUpdatedAt: "2026-11-01T10:00:00.000Z",
+        },
+      },
+      uid,
+    );
 
-    const queued = listTournamentOutbox("t1");
+    const queued = listTournamentOutbox("t1", uid);
     expect(queued).toHaveLength(3);
     expect(queued[0]).toMatchObject({
       kind: "pit_scouting",
@@ -77,42 +95,56 @@ describe("pitModeOutbox", () => {
     });
     expect(queued[2]).toMatchObject({
       kind: "pit_state",
-      payload: { checklists: { QM1: ["battery", "gamepads"] } },
+      payload: {
+        checklists: { QM1: ["battery", "gamepads"] },
+        expectedUpdatedAt: "2026-11-01T10:00:00.000Z",
+      },
     });
   });
 
   it("flushes succeeded items and retains failed mutations for retry", async () => {
-    enqueueTournamentMutation({
-      tournamentId: "t1",
-      id: "stand_1",
-      kind: "stand_scouting",
-      payload: {
-        matchNumber: "QM2",
-        teamNumber: "14210",
-        alliance: "blue",
-        autoScoreEstimate: 24,
-        teleopCycles: 8,
-        endgameTier: "park",
-        disconnected: false,
-        penalties: "none",
-        defenseRating: 1,
+    const uid = "scout-retry";
+    enqueueTournamentMutation(
+      {
+        tournamentId: "t1",
+        id: "stand_1",
+        kind: "stand_scouting",
+        payload: {
+          matchNumber: "QM2",
+          teamNumber: "14210",
+          alliance: "blue",
+          autoScoreEstimate: 24,
+          teleopCycles: 8,
+          endgameTier: "park",
+          disconnected: false,
+          penalties: "none",
+          defenseRating: 1,
+        },
       },
-    });
-    enqueueTournamentMutation({
-      tournamentId: "t1",
-      kind: "pit_state",
-      payload: { checklists: {}, batteries: [], triageItems: [] },
-    });
+      uid,
+    );
+    enqueueTournamentMutation(
+      {
+        tournamentId: "t1",
+        kind: "pit_state",
+        payload: { checklists: {}, batteries: [], triageItems: [] },
+      },
+      uid,
+    );
 
     const submitPit = vi.fn().mockResolvedValue({});
     const submitStand = vi.fn().mockResolvedValue({});
     const savePitState = vi.fn().mockRejectedValue(new Error("Venue offline"));
 
-    const firstAttempt = await flushTournamentOutbox("t1", {
-      submitPit,
-      submitStand,
-      savePitState,
-    });
+    const firstAttempt = await flushTournamentOutbox(
+      "t1",
+      {
+        submitPit,
+        submitStand,
+        savePitState,
+      },
+      uid,
+    );
     expect(firstAttempt.flushed).toBe(1);
     expect(firstAttempt.remaining).toHaveLength(1);
     expect(submitStand).toHaveBeenCalledWith(
@@ -121,36 +153,51 @@ describe("pitModeOutbox", () => {
     );
 
     savePitState.mockResolvedValueOnce({});
-    const secondAttempt = await flushTournamentOutbox("t1", {
-      submitPit,
-      submitStand,
-      savePitState,
-    });
+    const secondAttempt = await flushTournamentOutbox(
+      "t1",
+      {
+        submitPit,
+        submitStand,
+        savePitState,
+      },
+      uid,
+    );
     expect(secondAttempt.flushed).toBe(1);
     expect(secondAttempt.remaining).toHaveLength(0);
-    expect(listTournamentOutbox("t1")).toEqual([]);
+    expect(listTournamentOutbox("t1", uid)).toEqual([]);
 
-    const emptyAttempt = await flushTournamentOutbox("t1", {
-      submitPit,
-      submitStand,
-      savePitState,
-    });
+    const emptyAttempt = await flushTournamentOutbox(
+      "t1",
+      {
+        submitPit,
+        submitStand,
+        savePitState,
+      },
+      uid,
+    );
     expect(emptyAttempt).toEqual({ flushed: 0, remaining: [], rejected: [], authExpired: false });
 
-    enqueueTournamentMutation({
-      tournamentId: "t1",
-      kind: "pit_scouting",
-      payload: {
-        teamNumber: "19999",
-        drivetrain: "Swerve",
-        canClearBarrierOrTrench: true,
+    enqueueTournamentMutation(
+      {
+        tournamentId: "t1",
+        kind: "pit_scouting",
+        payload: {
+          teamNumber: "19999",
+          drivetrain: "Swerve",
+          canClearBarrierOrTrench: true,
+        },
       },
-    });
-    const pitAttempt = await flushTournamentOutbox("t1", {
-      submitPit,
-      submitStand,
-      savePitState,
-    });
+      uid,
+    );
+    const pitAttempt = await flushTournamentOutbox(
+      "t1",
+      {
+        submitPit,
+        submitStand,
+        savePitState,
+      },
+      uid,
+    );
     expect(pitAttempt.flushed).toBe(1);
     expect(submitPit).toHaveBeenCalledWith(
       "t1",
@@ -282,11 +329,14 @@ describe("pitModeOutbox", () => {
       });
 
     expect(() =>
-      enqueueTournamentMutation({
-        tournamentId: "t1",
-        kind: "pit_state",
-        payload: { checklists: {}, batteries: [], triageItems: [] },
-      }),
+      enqueueTournamentMutation(
+        {
+          tournamentId: "t1",
+          kind: "pit_state",
+          payload: { checklists: {}, batteries: [], triageItems: [] },
+        },
+        "scout-quota",
+      ),
     ).toThrow(PitOutboxQuotaError);
 
     spy.mockRestore();
@@ -331,16 +381,55 @@ describe("pitModeOutbox", () => {
   });
 
   it("ignores malformed or cross-tournament entries and invalid JSON", () => {
-    window.localStorage.setItem("ares_pit_outbox_v2:corrupt:anon", "{bad-json");
-    expect(listTournamentOutbox("corrupt")).toEqual([]);
+    window.localStorage.setItem("ares_pit_outbox_v2:corrupt:scout-json", "{bad-json");
+    expect(listTournamentOutbox("corrupt", "scout-json")).toEqual([]);
     window.localStorage.setItem(
-      "ares_pit_outbox_v2:t1:anon",
+      "ares_pit_outbox_v2:t1:scout-json",
       JSON.stringify([
         { id: "x", tournamentId: "other_t", kind: "pit_state", queuedAt: "2026-01-01", payload: {} },
         { id: "y", tournamentId: "t1", kind: "unknown_kind", queuedAt: "2026-01-01", payload: {} },
       ]),
     );
-    expect(listTournamentOutbox("t1")).toEqual([]);
+    expect(listTournamentOutbox("t1", "scout-json")).toEqual([]);
+  });
+
+  it("refuses to read, write, or flush without an authenticated uid instead of sharing an :anon bucket", async () => {
+    window.localStorage.setItem(
+      "ares_pit_outbox_v2:t1:anon",
+      JSON.stringify([
+        {
+          id: "legacy",
+          tournamentId: "t1",
+          kind: "pit_state",
+          queuedAt: "2026-01-01",
+          payload: { checklists: {}, batteries: [], triageItems: [] },
+        },
+      ]),
+    );
+
+    expect(listTournamentOutbox("t1", null)).toEqual([]);
+    expect(listTournamentOutbox("t1", "   ")).toEqual([]);
+    expect(() =>
+      enqueueTournamentMutation(
+        {
+          tournamentId: "t1",
+          kind: "pit_state",
+          payload: { checklists: {}, batteries: [], triageItems: [] },
+        },
+        "",
+      ),
+    ).toThrow(/authenticated user uid/i);
+    expect(
+      await flushTournamentOutbox(
+        "t1",
+        {
+          submitPit: vi.fn(),
+          submitStand: vi.fn(),
+          savePitState: vi.fn(),
+        },
+        undefined,
+      ),
+    ).toEqual({ flushed: 0, remaining: [], rejected: [], authExpired: false });
   });
 
   it("supersedes retryable pit_state and matching pit_scouting when newer writes arrive mid-flush", async () => {
@@ -406,6 +495,8 @@ describe("pitModeOutbox", () => {
 
     expect(res.flushed).toBe(0);
     expect(res.remaining.map((m) => m.id)).toEqual(["pit_state_2", "pit_scout_2"]);
+    // Short-circuited after the first transient offline failure without invoking submitPit
+    expect(submitPit).not.toHaveBeenCalled();
   });
 
   it("coalesces concurrent flushTournamentOutbox calls on the same tournament and user", async () => {
@@ -486,13 +577,17 @@ describe("pitModeOutbox", () => {
     expect(isAuthExpiredOutboxError({ status: 401 })).toBe(true);
     expect(isAuthExpiredOutboxError({ status: 403 })).toBe(false);
     expect(isAuthExpiredOutboxError(null)).toBe(false);
+    expect(isConflictOutboxError({ status: 409 })).toBe(true);
+    expect(isConflictOutboxError({ status: 400 })).toBe(false);
+    expect(isConflictOutboxError(null)).toBe(false);
 
+    const savePitState = vi.fn().mockRejectedValue(Object.assign(new Error("Unauthorized"), { status: 401 }));
     const flushResult = await flushTournamentOutbox(
       "t_auth",
       {
         submitPit: vi.fn().mockResolvedValue({}),
         submitStand: vi.fn().mockRejectedValue(Object.assign(new Error("Unauthorized"), { status: 401 })),
-        savePitState: vi.fn().mockRejectedValue(Object.assign(new Error("Unauthorized"), { status: 401 })),
+        savePitState,
       },
       "uid_auth",
     );
@@ -501,6 +596,8 @@ describe("pitModeOutbox", () => {
     expect(flushResult.flushed).toBe(0);
     expect(flushResult.rejected).toEqual([]);
     expect(flushResult.remaining).toHaveLength(2);
+    // Short-circuits on first 401 instead of firing remaining queued requests
+    expect(savePitState).not.toHaveBeenCalled();
 
     const afterNoOpClear = clearSupersededOutboxMutations(
       "t_auth",
@@ -516,6 +613,65 @@ describe("pitModeOutbox", () => {
     );
     expect(afterClear.map((item) => item.id)).toEqual(["stand_auth"]);
     expect(events).toContain("t_auth");
+
+    window.removeEventListener(PIT_OUTBOX_CHANGED_EVENT, listener);
+  });
+
+  it("emits flushedKinds on change events and records status on 409 permanent rejections", async () => {
+    const details: Array<{ tournamentId?: string; flushedKinds?: string[] }> = [];
+    const listener = (event: Event) => {
+      details.push((event as CustomEvent<{ tournamentId?: string; flushedKinds?: string[] }>).detail ?? {});
+    };
+    window.addEventListener(PIT_OUTBOX_CHANGED_EVENT, listener);
+
+    enqueueTournamentMutation(
+      {
+        tournamentId: "t_conflict",
+        id: "stand_ok",
+        kind: "stand_scouting",
+        payload: {
+          matchNumber: "QM10",
+          teamNumber: "23247",
+          alliance: "blue",
+          autoScoreEstimate: 12,
+          teleopCycles: 5,
+          endgameTier: "low",
+          disconnected: false,
+          penalties: "none",
+          defenseRating: 0,
+        },
+      },
+      "uid_conflict",
+    );
+    enqueueTournamentMutation(
+      {
+        tournamentId: "t_conflict",
+        id: "pit_stale",
+        kind: "pit_state",
+        payload: {
+          checklists: { QM10: ["battery"] },
+          batteries: [],
+          triageItems: [],
+          expectedUpdatedAt: "2026-11-01T10:00:00.000Z",
+        },
+      },
+      "uid_conflict",
+    );
+
+    const res = await flushTournamentOutbox(
+      "t_conflict",
+      {
+        submitPit: vi.fn().mockResolvedValue({}),
+        submitStand: vi.fn().mockResolvedValue({}),
+        savePitState: vi.fn().mockRejectedValue(Object.assign(new Error("Stale pit state"), { status: 409 })),
+      },
+      "uid_conflict",
+    );
+
+    expect(res.flushed).toBe(1);
+    expect(res.rejected).toHaveLength(1);
+    expect(res.rejected[0]).toMatchObject({ status: 409, item: { id: "pit_stale" } });
+    expect(details.some((d) => d.tournamentId === "t_conflict" && d.flushedKinds?.includes("stand_scouting"))).toBe(true);
 
     window.removeEventListener(PIT_OUTBOX_CHANGED_EVENT, listener);
   });

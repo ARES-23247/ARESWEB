@@ -34,6 +34,20 @@ describe("tournamentScoutingCsv", () => {
     expect(lines[3]).toBe('"3","18214","\'=SUM(A1:A5)","160","No"');
   });
 
+  it("neutralizes leading tabs and newline-prefixed spreadsheet formulas", () => {
+    const csv = buildTournamentScoutingCsv({
+      ...mockTournament,
+      oprList: [
+        { teamNumber: "10001", teamName: "\tTabTeam", opr: 150 },
+        { teamNumber: "10002", teamName: "\r=HYPERLINK(\"https://evil.example\")", opr: 140 },
+        { teamNumber: "10003", teamName: "\n+1+1", opr: 130 },
+      ],
+    });
+    expect(csv).toContain(`"'\tTabTeam"`);
+    expect(csv).toContain(`"'\n=HYPERLINK(""https://evil.example"")"`);
+    expect(csv).toContain(`"'\n+1+1"`);
+  });
+
   it("handles tournament with empty oprList gracefully", () => {
     const emptyTourney: Tournament = {
       id: "empty",
