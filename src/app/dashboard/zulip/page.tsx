@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   Check,
   CheckCircle2,
@@ -13,10 +14,12 @@ import {
   Settings,
   ShieldCheck,
   Smartphone,
+  Vote,
   XCircle,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { authenticatedFetch } from "@/lib/api";
+import ZulipCalendarRemindersPanel from "./ZulipCalendarRemindersPanel";
 
 interface ZulipStatusDto {
   linked: boolean;
@@ -259,6 +262,23 @@ export default function DashboardZulipPage() {
               <li>Install the Zulip app and choose your team streams.</li>
             </ol>
           </div>
+
+          <div className="hero-card flex flex-col justify-between gap-4 border border-ares-gold/25 bg-obsidian p-6 sm:flex-row sm:items-center">
+            <div className="space-y-1">
+              <h2 className="flex items-center gap-2 font-heading text-sm font-black uppercase tracking-wider text-white">
+                <Vote aria-hidden="true" size={18} className="text-ares-gold" /> Team Polls &amp; Zulip /poll
+              </h2>
+              <p className="text-xs text-marble/80">
+                Create single- or multi-choice team polls on the portal and optionally cross-post them straight to Zulip.
+              </p>
+            </div>
+            <Link
+              to="/dashboard/polls"
+              className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded bg-ares-gold px-4 py-2.5 text-xs font-black uppercase tracking-wider text-obsidian hover:bg-ares-gold/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ares-cyan"
+            >
+              <Vote aria-hidden="true" size={15} /> Open Team Polls
+            </Link>
+          </div>
         </section>
 
         <aside className="space-y-6">
@@ -335,6 +355,8 @@ export default function DashboardZulipPage() {
           </section>
         </aside>
       </div>
+
+      {canManage && <ZulipCalendarRemindersPanel />}
     </div>
   );
 }

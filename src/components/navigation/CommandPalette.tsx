@@ -60,7 +60,8 @@ const PUBLIC_COMMAND_ITEMS: CommandPaletteItem[] = [
 const DASHBOARD_COMMAND_ITEMS: CommandPaletteItem[] = [
   { id: "dash-home", label: "Command Center Overview", category: "Command Center", to: "/dashboard", keywords: "dashboard command center overview home today daily" },
   { id: "dash-tasks", label: "Operational Tasks Board", category: "Command Center", to: "/dashboard/tasks", keywords: "dashboard tasks kanban todo board" },
-  { id: "dash-zulip", label: "Zulip Chat Hub", category: "Command Center", to: "/dashboard/zulip", keywords: "dashboard zulip chat messaging streams channels" },
+  { id: "dash-zulip", label: "Zulip Chat Hub", category: "Command Center", to: "/dashboard/zulip", keywords: "dashboard zulip chat messaging streams channels calendar reminders" },
+  { id: "dash-polls", label: "Team Polls", category: "Command Center", to: "/dashboard/polls", keywords: "dashboard polls vote voting zulip decisions survey" },
   { id: "dash-profile", label: "My Member Profile", category: "Command Center", to: "/dashboard/profile", keywords: "dashboard profile avatar bio settings" },
   { id: "dash-blog", label: "Blog Management", category: "Command Center", to: "/dashboard/blog", keywords: "dashboard blog posts editor approvals" },
   { id: "dash-events", label: "Events Calendar Manager", category: "Command Center", to: "/dashboard/events", keywords: "dashboard events calendar rsvp venues manager" },

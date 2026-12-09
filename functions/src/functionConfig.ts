@@ -55,7 +55,7 @@ export const API_ROUTE_GROUPS = {
   game: ["/api/buzzello", "/api/buzzle", "/api/waggle-way"],
   media: ["/api/photos", "/api/ai", "/api/videos"],
   drive: ["/api/drive"],
-  communications: ["/api/tasks", "/api/webhooks", "/api/simulations", "/api/integrations/robotics-studio", "/api/zulip"],
+  communications: ["/api/tasks", "/api/webhooks", "/api/simulations", "/api/integrations/robotics-studio", "/api/zulip", "/api/polls"],
 } as const;
 
 export const FUNCTION_SECRET_BINDINGS = {

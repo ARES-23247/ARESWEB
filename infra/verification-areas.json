@@ -299,6 +299,7 @@
         "src/app/dashboard/users/**",
         "src/app/dashboard/announcements/**",
         "src/app/dashboard/inquiries/**",
+        "src/app/dashboard/polls/**",
         "src/app/tournaments/**",
         "src/app/join/**",
         "src/app/leaderboard/**",
@@ -311,11 +312,13 @@
         "functions/src/routes/portfolio*",
         "functions/src/routes/seasons*",
         "functions/src/routes/announcements*",
+        "functions/src/routes/polls*",
         "functions/src/lib/siteAnnouncement*",
         "functions/src/lib/__tests__/siteAnnouncement*",
         "functions/src/routes/inquiries*",
         "functions/src/lib/ftcScout*",
         "e2e/tasks.spec.ts",
+        "e2e/polls-and-zulip.spec.ts",
         "e2e/event*.spec.ts",
         "e2e/championship.spec.ts",
         "e2e/email-roster.spec.ts",
@@ -326,6 +329,7 @@
         "functions/src/routes/__tests__/portfolio*",
         "functions/src/routes/__tests__/seasons*",
         "functions/src/routes/__tests__/announcements*",
+        "functions/src/routes/__tests__/polls*",
         "functions/src/routes/__tests__/inquiries*",
         "functions/src/lib/__tests__/ftcScout*",
         "src/test/[Tt]ask*",
@@ -342,6 +346,7 @@
         "src/test/*Travel*",
         "src/test/[Pp]itModeOutbox*",
         "src/test/AnnouncementManagerPage*",
+        "src/test/DashboardPolls*",
         "src/test/InquiriesLifecyclePage*",
         "src/test/PendingInquiryLifecycle*",
         "src/test/usePendingInquiries*",
@@ -352,6 +357,7 @@
       ],
       "e2e": [
         "e2e/tasks.spec.ts",
+        "e2e/polls-and-zulip.spec.ts",
         "e2e/event*.spec.ts",
         "e2e/championship.spec.ts",
         "e2e/email-roster.spec.ts"
@@ -365,6 +371,7 @@
         "publicApi",
         "communicationsApi",
         "deliverSiteAnnouncement",
+        "deliverCalendarReminders",
         "taskDueDigest"
       ]
     },
@@ -504,28 +511,34 @@
     },
     "integrations": {
       "paths": [
+        "src/app/dashboard/zulip/**",
         "functions/src/routes/studioIntegrations*",
         "functions/src/routes/webhooks*",
         "functions/src/routes/zulip*",
+        "functions/src/lib/calendarReminders*",
         "functions/src/lib/socialSyndication*",
         "functions/src/lib/zulip*",
         "functions/src/lib/bluesky*",
         "functions/src/routes/__tests__/studioIntegrations*",
         "functions/src/routes/__tests__/webhooks*",
         "functions/src/routes/__tests__/zulip*",
+        "functions/src/lib/__tests__/calendarReminders*",
         "functions/src/lib/__tests__/socialSyndication*",
         "functions/src/lib/__tests__/zulip*",
         "functions/src/lib/__tests__/bluesky*",
         "src/test/*Zulip*",
-        "src/test/*Integration*"
+        "src/test/*Integration*",
+        "e2e/polls-and-zulip.spec.ts"
       ],
       "e2e": [
         "e2e/tasks.spec.ts",
+        "e2e/polls-and-zulip.spec.ts",
         "e2e/editor.spec.ts"
       ],
       "dependsOn": [],
       "components": [
         "deliverSiteAnnouncement",
+        "deliverCalendarReminders",
         "communicationsApi"
       ]
     }

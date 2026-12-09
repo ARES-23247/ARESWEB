@@ -260,6 +260,31 @@ export const deliverSiteAnnouncement = onSchedule(
   },
 );
 
+/**
+ * Delivers pre-event reminders, 24-hour advance notices, and daily morning
+ * agendas from the ARES calendar and optional public Google Calendar feed to
+ * Zulip. Short-circuits immediately when disabled in settings.
+ */
+export const deliverCalendarReminders = onSchedule(
+  {
+    ...deploymentLabelOptions("deliverCalendarReminders"),
+    schedule: "every 5 minutes",
+    timeZone: "Etc/UTC",
+    cpu: "gcf_gen1",
+    memory: "256MiB",
+    timeoutSeconds: 60,
+    concurrency: 1,
+    maxInstances: 1,
+    serviceAccount: RUNTIME_SERVICE_ACCOUNTS.communicationsApi,
+    secrets: ["ZULIP_BOT_EMAIL", "ZULIP_API_KEY"],
+    retryCount: 0,
+  },
+  async () => {
+    const { deliverCalendarReminders: runCalendarReminders } = await import("./lib/calendarReminders");
+    await runCalendarReminders();
+  },
+);
+
 // Daily 07:00 America/New_York: summarize
 // overdue and imminent task due dates for the team's kanban stream.
 export const taskDueDigest = onSchedule(

@@ -71,6 +71,7 @@ describe("Quick Jump regressions", () => {
     const view = render(<MemoryRouter><CommandPalette isSignedIn={true} userRole="member" /></MemoryRouter>);
     fireEvent.click(screen.getByRole("button", { name: "Open quick jump search" }));
     expect(screen.getByRole("option", { name: /Zulip Chat Hub/i })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /Team Polls/i })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: /Cloud Resources & Drive/i })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: /Video Library Manager/i })).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: /Tournaments & Scouting Manager/i })).not.toBeInTheDocument();

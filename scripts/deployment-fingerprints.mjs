@@ -25,6 +25,7 @@ export const FUNCTION_EXTRA_ENTRIES = {
   refreshSimulationArtifacts: ["functions/src/routes/simulations.ts"],
   syncGoogleDriveChanges: [],
   deliverSiteAnnouncement: ["functions/src/lib/siteAnnouncementDelivery.ts"],
+  deliverCalendarReminders: ["functions/src/lib/calendarReminders.ts"],
   taskDueDigest: [],
   web: [],
 };

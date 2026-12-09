@@ -83,6 +83,42 @@ describe("Firestore zero-trust rules", () => {
       }
     }
   });
+  it("keeps team polls, poll votes, and Zulip calendar reminder automation server-only", async () => {
+    await seedAuthorizedUser("poll-member", "member");
+    await seedAuthorizedUser("poll-admin", "admin");
+    await seedDocument("polls", "poll_1", { question: "Practice?", isAnonymous: true });
+    await testEnvironment.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "polls", "poll_1", "votes", "poll-member"), {
+        optionIds: ["opt_1"],
+        voterLabel: "",
+      });
+    });
+    await seedDocument("settings", "zulip_calendar_reminders", {
+      enabled: true,
+      stream: "general",
+      googleCalendarId: "team@group.calendar.google.com",
+    });
+    await seedDocument("calendar_reminder_deliveries", "lead_abc", {
+      kind: "lead",
+      status: "sent",
+    });
+
+    for (const db of [
+      testEnvironment.unauthenticatedContext().firestore(),
+      testEnvironment.authenticatedContext("poll-member").firestore(),
+      testEnvironment.authenticatedContext("poll-admin").firestore(),
+    ]) {
+      await assertFails(getDoc(doc(db, "polls", "poll_1")));
+      await assertFails(getDocs(collection(db, "polls")));
+      await assertFails(setDoc(doc(db, "polls", "spoofed"), { question: "Spoof" }));
+      await assertFails(getDoc(doc(db, "polls", "poll_1", "votes", "poll-member")));
+      await assertFails(setDoc(doc(db, "polls", "poll_1", "votes", "poll-admin"), { optionIds: ["opt_1"] }));
+      await assertFails(getDoc(doc(db, "settings", "zulip_calendar_reminders")));
+      await assertFails(setDoc(doc(db, "settings", "zulip_calendar_reminders"), { enabled: false }));
+      await assertFails(getDoc(doc(db, "calendar_reminder_deliveries", "lead_abc")));
+      await assertFails(setDoc(doc(db, "calendar_reminder_deliveries", "lead_spoof"), { status: "sent" }));
+    }
+  });
   it("keeps every raw finance operation behind the admin/coach API", async () => {
     await seedDocument("finance_transactions", "private-ledger", {
       amount: 19.99, receiptUrl: "https://example.test/receipt", isDeleted: 0,
