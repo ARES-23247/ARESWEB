@@ -1,4 +1,4 @@
-FROM node:24.18.0-bookworm-slim AS build
+FROM node:26.14.0-bookworm-slim AS build
 
 WORKDIR /workspace/functions
 COPY functions/package.json functions/package-lock.json ./
@@ -9,7 +9,7 @@ COPY packages /workspace/packages
 COPY scripts/prepare-game-packages.mjs /workspace/scripts/prepare-game-packages.mjs
 RUN npm run build && npm prune --omit=dev
 
-FROM node:24.18.0-bookworm-slim
+FROM node:26.14.0-bookworm-slim
 
 ENV NODE_ENV=production \
     ENFORCE_APP_CHECK=true \

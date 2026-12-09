@@ -1,4 +1,4 @@
-FROM node:24.18.0-bookworm-slim AS build
+FROM node:26.14.0-bookworm-slim AS build
 
 WORKDIR /workspace/functions
 COPY functions/package.json functions/package-lock.json ./
@@ -16,7 +16,7 @@ RUN mkdir -p build/biobuzz && chown -R node:node build
 USER node
 CMD ["node", "scripts/benchmark-biobuzz.mjs"]
 
-FROM node:24.18.0-bookworm-slim
+FROM node:26.14.0-bookworm-slim
 
 ENV NODE_ENV=production \
     ENFORCE_APP_CHECK=true \
