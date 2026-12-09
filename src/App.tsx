@@ -78,6 +78,7 @@ const DashboardVideosPage = lazy(() => import("@/app/dashboard/videos/page"));
 const DashboardInquiriesPage = lazy(() => import("@/app/dashboard/inquiries/page"));
 const DashboardUsersPage = lazy(() => import("@/app/dashboard/users/page"));
 const DashboardZulipPage = lazy(() => import("@/app/dashboard/zulip/page"));
+const DashboardPollsPage = lazy(() => import("@/app/dashboard/polls/page"));
 const DashboardSponsorsPage = lazy(() => import("@/app/dashboard/sponsors/page"));
 const DashboardSeasonsPage = lazy(() => import("@/app/dashboard/seasons/page"));
 const DashboardFinancePage = lazy(() => import("@/app/dashboard/finance/page"));
@@ -185,6 +186,7 @@ export default function App() {
                     <Route path="inquiries" element={<DashboardInquiriesPage />} />
                     <Route path="users" element={<DashboardUsersPage />} />
                     <Route path="zulip" element={<DashboardZulipPage />} />
+                    <Route path="polls" element={<DashboardPollsPage />} />
                     <Route path="sponsors" element={<DashboardSponsorsPage />} />
                     <Route path="seasons" element={<DashboardSeasonsPage />} />
                     <Route path="finance" element={<DashboardFinancePage />} />

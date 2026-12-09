@@ -26,6 +26,7 @@ import {
   TerminalSquare,
   Trophy,
   Megaphone,
+  Vote,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useDashboardNotifications } from "@/context/DashboardNotificationsContext";
@@ -180,6 +181,7 @@ export default function DashboardSidebar({
         { tab: "", icon: LayoutDashboard, label: "Command Center" },
         { tab: "tasks", icon: ClipboardList, label: "Kanban Tasks" },
         { tab: "zulip", icon: MessageSquare, label: "Zulip Chat Hub" },
+        { tab: "polls", icon: Vote, label: "Team Polls" },
         { tab: "profile", icon: User, label: "My Profile" },
       ],
     },

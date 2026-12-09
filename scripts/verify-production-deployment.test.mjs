@@ -105,6 +105,7 @@ describe("production deployment contract", () => {
       "refreshPublicSitemap",
       "refreshSimulationArtifacts",
       "deliverSiteAnnouncement",
+      "deliverCalendarReminders",
       "taskDueDigest",
       "web",
     ]);
@@ -122,6 +123,9 @@ describe("production deployment contract", () => {
     ]);
     expect(
       contract.functions.find(({ id }) => id === "taskDueDigest")?.secrets,
+    ).toEqual(["ZULIP_API_KEY", "ZULIP_BOT_EMAIL"]);
+    expect(
+      contract.functions.find(({ id }) => id === "deliverCalendarReminders")?.secrets,
     ).toEqual(["ZULIP_API_KEY", "ZULIP_BOT_EMAIL"]);
     expect(
       contract.functions.find(({ id }) => id === "communicationsApi")?.secrets,

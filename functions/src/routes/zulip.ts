@@ -3,6 +3,13 @@ import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { adminDb } from "../lib/firebase-admin";
 import {
+  CALENDAR_REMINDERS_SETTINGS_DOC,
+  calendarReminderConfigSchema,
+  getCalendarReminderConfig,
+  previewUpcomingReminders,
+  sendTestCalendarReminder,
+} from "../lib/calendarReminders";
+import {
   getZulipCredentials,
   getZulipUsers,
   sanitizeZulipUserText,
@@ -282,5 +289,151 @@ router.post("/message", ensureTeamMember, asyncHandler(async (req: Authenticated
 
   res.json({ success: true, message: "Message delivered successfully." });
 }));
+
+async function lookupActorNickname(uid: string): Promise<string> {
+  try {
+    const profileSnap = await adminDb.collection("user_profiles").doc(uid).get();
+    const nickname = profileSnap.data()?.nickname;
+    if (typeof nickname === "string" && nickname.trim()) {
+      return nickname.trim().slice(0, 60);
+    }
+  } catch (error) {
+    logger.warn("zulip", "Could not resolve actor nickname for calendar reminder test", {
+      reason: error instanceof Error ? error.name : "unknown",
+    });
+  }
+  return "ARES Coach";
+}
+
+// GET /api/zulip/calendar-reminders — Admin/coach config + upcoming events preview
+router.get(
+  "/calendar-reminders",
+  ensureAdmin,
+  asyncHandler(async (_req: AuthenticatedRequest, res) => {
+    const { config, updatedAt } = await getCalendarReminderConfig();
+    const preview = await previewUpcomingReminders(config);
+    const creds = getZulipCredentials();
+    res.json({
+      config,
+      updatedAt,
+      preview,
+      zulipConfigured: Boolean(creds.email && creds.apiKey),
+    });
+  }),
+);
+
+// PUT /api/zulip/calendar-reminders — Save admin/coach calendar reminder automation config
+router.put(
+  "/calendar-reminders",
+  ensureAdmin,
+  asyncHandler(async (req: AuthenticatedRequest, res) => {
+    const parsed = calendarReminderConfigSchema.safeParse(req.body);
+    if (!parsed.success) {
+      throw new ApiError(
+        400,
+        parsed.error.issues[0]?.message ||
+          "Enter valid calendar reminder settings.",
+      );
+    }
+
+    const config = parsed.data;
+    const updatedAt = new Date().toISOString();
+    const actorUid = req.user!.uid;
+    const configRef = adminDb
+      .collection("settings")
+      .doc(CALENDAR_REMINDERS_SETTINGS_DOC);
+    const auditRef = adminDb.collection("audit_logs").doc();
+    const batch = adminDb.batch();
+
+    batch.set(
+      configRef,
+      {
+        ...config,
+        updatedAt,
+        updatedBy: actorUid,
+      },
+      { merge: true },
+    );
+    batch.set(auditRef, {
+      action: "zulip.calendar_reminders.updated",
+      actorUid,
+      after: {
+        enabled: config.enabled,
+        stream: config.stream,
+        topicMode: config.topicMode,
+        leadTimeMinutes: config.leadTimeMinutes,
+        advance24hEnabled: config.advance24hEnabled,
+        dailyAgendaEnabled: config.dailyAgendaEnabled,
+        includeAresCalendar: config.includeAresCalendar,
+        googleCalendarConfigured: Boolean(config.googleCalendarId),
+      },
+      createdAt: updatedAt,
+    });
+    await batch.commit();
+
+    const preview = await previewUpcomingReminders(config);
+    const creds = getZulipCredentials();
+    logger.info("zulip", "Updated Zulip calendar reminder settings", {
+      actorUid,
+      enabled: config.enabled,
+    });
+    res.json({
+      success: true,
+      config,
+      updatedAt,
+      preview,
+      zulipConfigured: Boolean(creds.email && creds.apiKey),
+    });
+  }),
+);
+
+// POST /api/zulip/calendar-reminders/test — Send a test calendar reminder to Zulip
+router.post(
+  "/calendar-reminders/test",
+  ensureAdmin,
+  asyncHandler(async (req: AuthenticatedRequest, res) => {
+    const creds = getZulipCredentials();
+    if (!creds.email || !creds.apiKey) {
+      throw new ApiError(503, "Zulip messaging is not configured.");
+    }
+
+    const hasDraftBody =
+      req.body &&
+      typeof req.body === "object" &&
+      !Array.isArray(req.body) &&
+      Object.keys(req.body as Record<string, unknown>).length > 0;
+
+    let config;
+    if (hasDraftBody) {
+      const parsed = calendarReminderConfigSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new ApiError(
+          400,
+          parsed.error.issues[0]?.message ||
+            "Enter valid calendar reminder settings before sending a test.",
+        );
+      }
+      config = parsed.data;
+    } else {
+      config = (await getCalendarReminderConfig()).config;
+    }
+
+    const actorNickname = await lookupActorNickname(req.user!.uid);
+    const result = await sendTestCalendarReminder(config, actorNickname);
+    if (!result.delivered) {
+      throw new ApiError(
+        502,
+        "Zulip did not accept the test calendar reminder.",
+      );
+    }
+
+    res.json({
+      success: true,
+      stream: config.stream,
+      previewCount: result.previewCount,
+      message: "Test calendar reminder delivered to Zulip.",
+    });
+  }),
+);
 
 export default router;

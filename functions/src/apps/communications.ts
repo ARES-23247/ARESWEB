@@ -1,4 +1,5 @@
 import { createApiApp } from "../apiApp";
+import pollsRouter from "../routes/polls";
 import simulationsRouter from "../routes/simulations";
 import studioIntegrationsRouter from "../routes/studioIntegrations";
 import tasksRouter from "../routes/tasks";
@@ -11,4 +12,5 @@ export const communicationsApp = createApiApp({ routes: [
   { path: "/api/simulations", router: simulationsRouter },
   { path: "/api/integrations/robotics-studio", router: studioIntegrationsRouter },
   { path: "/api/zulip", router: zulipRouter },
+  { path: "/api/polls", router: pollsRouter },
 ] });

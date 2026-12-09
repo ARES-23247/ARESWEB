@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  DEFAULT_CALENDAR_REMINDER_CONFIG,
+  getCalendarReminderConfig,
+  previewUpcomingReminders,
+  sendTestCalendarReminder,
+} from "../../lib/calendarReminders";
+import {
   getZulipCredentials,
   getZulipUsers,
   sendZulipMessage,
@@ -28,6 +34,16 @@ vi.mock("../../lib/zulip", async (importOriginal) => {
     getZulipCredentials: vi.fn(),
     getZulipUsers: vi.fn(),
     sendZulipMessage: vi.fn(),
+  };
+});
+
+vi.mock("../../lib/calendarReminders", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../lib/calendarReminders")>();
+  return {
+    ...actual,
+    getCalendarReminderConfig: vi.fn(),
+    previewUpcomingReminders: vi.fn(),
+    sendTestCalendarReminder: vi.fn(),
   };
 });
 
@@ -60,6 +76,20 @@ describe("Zulip API integrity", () => {
       apiKey: "secret-key",
     });
     vi.mocked(getZulipUsers).mockResolvedValue([]);
+    vi.mocked(getCalendarReminderConfig).mockResolvedValue({
+      config: { ...DEFAULT_CALENDAR_REMINDER_CONFIG },
+      updatedAt: null,
+    });
+    vi.mocked(previewUpcomingReminders).mockResolvedValue({
+      events: [],
+      googleCalendarError: null,
+      aresCalendarError: null,
+      checkedAt: "2026-12-09T12:00:00.000Z",
+    });
+    vi.mocked(sendTestCalendarReminder).mockResolvedValue({
+      delivered: true,
+      previewCount: 1,
+    });
   });
 
   function handler(path: string, method: string) {
@@ -286,5 +316,117 @@ describe("Zulip API integrity", () => {
     await handler("/message", "post")(req, res, next);
 
     expect(next).toHaveBeenCalledWith(expect.objectContaining({ status: 502 }));
+  });
+
+  it("loads calendar reminder configuration and upcoming event preview for admins", async () => {
+    await handler("/calendar-reminders", "get")(req, res, next);
+
+    expect(res.json).toHaveBeenCalledWith({
+      config: DEFAULT_CALENDAR_REMINDER_CONFIG,
+      updatedAt: null,
+      preview: {
+        events: [],
+        googleCalendarError: null,
+        aresCalendarError: null,
+        checkedAt: "2026-12-09T12:00:00.000Z",
+      },
+      zulipConfigured: true,
+    });
+  });
+
+  it("saves validated calendar reminder settings in an audited batch and rejects URLs", async () => {
+    req.body = {
+      ...DEFAULT_CALENDAR_REMINDER_CONFIG,
+      enabled: true,
+      stream: "general",
+      topicMode: "per_event",
+      fixedTopic: "Schedule",
+      leadTimeMinutes: 30,
+      advance24hEnabled: true,
+      dailyAgendaEnabled: true,
+      includeAresCalendar: true,
+      googleCalendarId: "team@group.calendar.google.com",
+    };
+
+    await handler("/calendar-reminders", "put")(req, res, next);
+
+    expect(batchCommit).toHaveBeenCalledOnce();
+    expect(batchSet).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        action: "zulip.calendar_reminders.updated",
+        actorUid: "member-uid",
+        after: expect.objectContaining({
+          enabled: true,
+          googleCalendarConfigured: true,
+        }),
+      }),
+    );
+    const auditRecord = batchSet.mock.calls.find(
+      (call) => call[1]?.action === "zulip.calendar_reminders.updated",
+    )?.[1];
+    expect(JSON.stringify(auditRecord)).not.toContain("team@group.calendar.google.com");
+    expect(res.json).toHaveBeenCalledWith(
+      expect.objectContaining({ success: true, zulipConfigured: true }),
+    );
+
+    next.mockClear();
+    batchCommit.mockClear();
+    req.body = {
+      ...DEFAULT_CALENDAR_REMINDER_CONFIG,
+      googleCalendarId: "https://evil.example/feed.ics",
+    };
+    await handler("/calendar-reminders", "put")(req, res, next);
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ status: 400 }));
+    expect(batchCommit).not.toHaveBeenCalled();
+  });
+
+  it("sends a test calendar reminder using the actor's profile nickname and handles Zulip errors", async () => {
+    documentGet.mockResolvedValueOnce({ data: () => ({ nickname: "CoachAlex" }) });
+    req.body = {
+      ...DEFAULT_CALENDAR_REMINDER_CONFIG,
+      stream: "general",
+    };
+
+    await handler("/calendar-reminders/test", "post")(req, res, next);
+
+    expect(sendTestCalendarReminder).toHaveBeenCalledWith(
+      expect.objectContaining({ stream: "general" }),
+      "CoachAlex",
+    );
+    expect(res.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        success: true,
+        stream: "general",
+        previewCount: 1,
+      }),
+    );
+
+    // Falls back to saved config when body is empty and surfaces 502 on Zulip failure
+    next.mockClear();
+    documentGet.mockRejectedValueOnce(new Error("profile unavailable"));
+    vi.mocked(sendTestCalendarReminder).mockResolvedValueOnce({
+      delivered: false,
+      previewCount: 0,
+    });
+    req.body = {};
+    await handler("/calendar-reminders/test", "post")(req, res, next);
+    expect(sendTestCalendarReminder).toHaveBeenLastCalledWith(
+      DEFAULT_CALENDAR_REMINDER_CONFIG,
+      "ARES Coach",
+    );
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ status: 502 }));
+
+    // Returns 503 when credentials are missing
+    next.mockClear();
+    vi.mocked(getZulipCredentials).mockReturnValueOnce({ url: "", email: "", apiKey: "" });
+    await handler("/calendar-reminders/test", "post")(req, res, next);
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ status: 503 }));
+
+    // Returns 400 on invalid draft body
+    next.mockClear();
+    req.body = { stream: "bad\nstream" };
+    await handler("/calendar-reminders/test", "post")(req, res, next);
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ status: 400 }));
   });
 });

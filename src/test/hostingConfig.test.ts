@@ -246,6 +246,7 @@ describe("Firebase Hosting crawl configuration", () => {
     expect(rewriteMap.get("/api/photos{,/**}")).toBe("mediaApi");
     expect(rewriteMap.get("/api/profiles{,/**}")).toBe("coreApi");
     expect(rewriteMap.get("/api/tasks{,/**}")).toBe("communicationsApi");
+    expect(rewriteMap.get("/api/polls{,/**}")).toBe("communicationsApi");
     expect(rewriteMap.get("/api/robots{,/**}")).toBe("publicApi");
     expect(rewriteMap.get("/api/og{,/**}")).toBe("publicApi");
     expect(rewriteMap.get("/feed.xml")).toBe("publicApi");

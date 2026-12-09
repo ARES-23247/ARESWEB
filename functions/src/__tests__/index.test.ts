@@ -6,18 +6,23 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const {
   driveSyncMock,
   announcementDeliveryMock,
+  calendarRemindersMock,
   sitemapRefreshMock,
   simulationsRefreshMock,
   waggleCleanupMock,
 } = vi.hoisted(() => ({
   driveSyncMock: vi.fn(),
   announcementDeliveryMock: vi.fn(),
+  calendarRemindersMock: vi.fn(),
   sitemapRefreshMock: vi.fn(),
   simulationsRefreshMock: vi.fn(),
   waggleCleanupMock: vi.fn(),
 }));
 vi.mock("../lib/siteAnnouncementDelivery", () => ({
   deliverPendingAnnouncement: announcementDeliveryMock,
+}));
+vi.mock("../lib/calendarReminders", () => ({
+  deliverCalendarReminders: calendarRemindersMock,
 }));
 vi.mock("../lib/waggleCommunityCleanup", () => ({
   cleanupWaggleCommunity: waggleCleanupMock,
@@ -72,6 +77,7 @@ import {
   communicationsApi,
   coreApi,
   driveApi,
+  deliverCalendarReminders,
   deliverSiteAnnouncement,
   mediaApi,
   publicApi,
@@ -223,6 +229,25 @@ describe("public artifact refresh schedules", () => {
       .toEqual(["ZULIP_BOT_EMAIL", "ZULIP_API_KEY"]);
     await (deliverSiteAnnouncement as any).run({});
     expect(announcementDeliveryMock).toHaveBeenCalledOnce();
+  });
+  it("delivers scheduled Zulip calendar reminders every 5 minutes under the communications identity", async () => {
+    const endpoint = (deliverCalendarReminders as any).__endpoint;
+    expect(endpoint).toMatchObject({
+      availableMemoryMb: 256,
+      timeoutSeconds: 60,
+      concurrency: 1,
+      maxInstances: 1,
+      serviceAccountEmail: RUNTIME_SERVICE_ACCOUNTS.communicationsApi,
+      scheduleTrigger: {
+        schedule: "every 5 minutes",
+        timeZone: "Etc/UTC",
+        retryConfig: { retryCount: 0 },
+      },
+    });
+    expect(endpoint.secretEnvironmentVariables.map(({ key }: { key: string }) => key))
+      .toEqual(["ZULIP_BOT_EMAIL", "ZULIP_API_KEY"]);
+    await (deliverCalendarReminders as any).run({});
+    expect(calendarRemindersMock).toHaveBeenCalledOnce();
   });
   it("refreshes the sitemap with the public runtime and strict bounds", async () => {
     sitemapRefreshMock.mockResolvedValue(undefined);
