@@ -247,6 +247,39 @@ export interface OutboxFlushResult {
   authExpired: boolean;
 }
 
+// Coordinate manual saves and reconnects in this tab. Other clients must
+// present the latest server revision to replace a saved card.
+const cardWrites = new Map<string, Promise<string | undefined>>();
+
+export async function writePitCardInOrder(
+  tournamentId: string,
+  uid: string | null | undefined,
+  payload: PitScoutingWriteInput,
+  submit: OutboxFlushHandlers["submitPit"],
+  queued?: PitOutboxMutation,
+): Promise<boolean> {
+  const key = JSON.stringify([tournamentId, uid, payload.teamNumber]);
+  const previous = cardWrites.get(key);
+  let submitted = false;
+  const task = (async () => {
+    const revision = previous ? await previous.catch(() => undefined) : undefined;
+    if (queued && !listTournamentOutbox(tournamentId, uid).some(
+      item => item.id === queued.id && item.queuedAt === queued.queuedAt,
+    )) return revision;
+    if (!queued && revision) payload.expectedUpdatedAt = revision;
+    const result = await submit(tournamentId, payload) as { updatedAt?: string } | undefined;
+    submitted = true;
+    return result?.updatedAt;
+  })();
+  cardWrites.set(key, task);
+  try {
+    await task;
+    return submitted;
+  } finally {
+    if (cardWrites.get(key) === task) cardWrites.delete(key);
+  }
+}
+
 const inFlightFlushes = new Map<string, Promise<OutboxFlushResult>>();
 
 async function executeOutboxFlush(
@@ -263,14 +296,22 @@ async function executeOutboxFlush(
   let authExpired = false;
   const flushedKinds = new Set<PitOutboxMutation["kind"]>();
   const handledById = new Map<string, string>();
-  const retryable: PitOutboxMutation[] = [];
   const rejected: OutboxRejectedItem[] = [];
 
   for (let index = 0; index < queue.length; index += 1) {
     const item = queue[index]!;
     try {
       if (item.kind === "pit_scouting") {
-        await handlers.submitPit(tournamentId, item.payload);
+        if (
+          !(await writePitCardInOrder(
+            tournamentId,
+            uid,
+            item.payload,
+            handlers.submitPit,
+            item,
+          ))
+        )
+          continue;
       } else if (item.kind === "stand_scouting") {
         await handlers.submitStand(tournamentId, {
           ...item.payload,
@@ -283,6 +324,8 @@ async function executeOutboxFlush(
       flushedKinds.add(item.kind);
       handledById.set(item.id, item.queuedAt);
     } catch (err) {
+      // Keep both versions of a conflicted card available for human review.
+      if (item.kind === "pit_scouting" && isConflictOutboxError(err)) continue;
       if (isPermanentOutboxError(err)) {
         handledById.set(item.id, item.queuedAt);
         const status =
@@ -301,37 +344,15 @@ async function executeOutboxFlush(
       }
       // Short-circuit remaining queued items on 401 or offline/transient failure so
       // a deep offline queue does not fire up to 60 redundant failing requests.
-      for (let rest = index; rest < queue.length; rest += 1) {
-        const pendingItem = queue[rest]!;
-        handledById.set(pendingItem.id, pendingItem.queuedAt);
-        retryable.push(pendingItem);
-      }
       break;
     }
   }
 
-  // Merge with any mutations enqueued while network requests were in flight.
-  const latest = listTournamentOutbox(tournamentId, uid);
-  const addedDuringFlush = latest.filter((item) => {
-    const seenAt = handledById.get(item.id);
-    return seenAt === undefined || item.queuedAt > seenAt;
-  });
-
-  const mergedRetryable = retryable.filter((item) => {
-    if (item.kind === "pit_state") {
-      return !addedDuringFlush.some((newer) => newer.kind === "pit_state");
-    }
-    if (item.kind === "pit_scouting") {
-      return !addedDuringFlush.some(
-        (newer) =>
-          newer.kind === "pit_scouting" &&
-          newer.payload.teamNumber === item.payload.teamNumber,
-      );
-    }
-    return true;
-  });
-
-  const remaining = [...mergedRetryable, ...addedDuringFlush];
+  // Only acknowledge handled versions. Failed and unattempted items already
+  // live in storage unless a more recent save has superseded them.
+  const remaining = listTournamentOutbox(tournamentId, uid).filter(
+    item => handledById.get(item.id) !== item.queuedAt,
+  );
   writeTournamentOutbox(
     tournamentId,
     remaining,

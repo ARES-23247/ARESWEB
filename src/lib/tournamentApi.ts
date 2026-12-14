@@ -200,10 +200,14 @@ export async function fetchTournamentScouting(
   const payload = await requestJson<
     { success: true } & Partial<TournamentScoutingBundle>
   >(tournamentPath(tournamentId, "/scouting"));
+  if (!Array.isArray(payload.pitScouting) || !Array.isArray(payload.standScouting) ||
+      !Array.isArray(payload.teamSummaries)) {
+    throw new TournamentApiError(502, "Invalid scouting response");
+  }
   return {
-    pitScouting: Array.isArray(payload.pitScouting) ? payload.pitScouting : [],
-    standScouting: Array.isArray(payload.standScouting) ? payload.standScouting : [],
-    teamSummaries: Array.isArray(payload.teamSummaries) ? payload.teamSummaries : [],
+    pitScouting: payload.pitScouting,
+    standScouting: payload.standScouting,
+    teamSummaries: payload.teamSummaries,
   };
 }
 
@@ -270,13 +274,13 @@ export async function fetchTournamentPitState(
     success: true;
     pitState?: TournamentPitState;
   }>(tournamentPath(tournamentId, "/pit-state"));
-  return (
-    payload.pitState ?? {
-      checklists: {},
-      batteries: [],
-      triageItems: [],
-    }
-  );
+  const state = payload.pitState;
+  if (!state || !state.checklists || typeof state.checklists !== "object" ||
+      Array.isArray(state.checklists) || !Array.isArray(state.batteries) ||
+      !Array.isArray(state.triageItems)) {
+    throw new TournamentApiError(502, "Invalid pit state response");
+  }
+  return state;
 }
 
 export async function saveTournamentPitState(

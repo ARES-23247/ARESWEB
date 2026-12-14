@@ -925,6 +925,40 @@ export function escapeIcalText(text: string): string {
     .replace(/\r?\n/g, "\\n");
 }
 
+export function formatIcalLocal(value: string | null): string | null {
+  if (!value) return null;
+  // Legacy datetime-local values already describe the team's wall clock.
+  const floating =
+    /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::(\d{2})(?:\.\d+)?)?$/.exec(value);
+  if (floating)
+    return (
+      floating[1].replaceAll("-", "") +
+      "T" +
+      floating[2].replace(":", "") +
+      (floating[3] ?? "00")
+    );
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return null;
+  const { year, month, day, hour, minute, second } =
+    getZonedDateTimeParts(date);
+  const local = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
+  return local.toISOString().replace(/-|:|\.\d+Z/g, "");
+}
+
+export function formatIcalUntil(ymd: string): string | null {
+  const [year, month, day] = ymd.split("-").map(Number);
+  return formatIcalDate(
+    zonedWallTimeToDate({
+      year,
+      month,
+      day,
+      hour: 23,
+      minute: 59,
+      second: 59,
+    }).toISOString(),
+  );
+}
+
 export function formatIcalDate(value: string | null): string | null {
   if (!value) return null;
   const date = new Date(value);

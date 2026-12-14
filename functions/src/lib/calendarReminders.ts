@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { readBoundedPages } from "./boundedQuery";
 import { adminDb } from "./firebase-admin";
 import { logger } from "./logger";
 import { escapeZulipMarkdown, sendZulipMessage } from "./zulip";
@@ -74,7 +75,14 @@ export const calendarReminderConfigSchema = z
         "Enter a Google Calendar ID (for example, team@group.calendar.google.com), not a full URL.",
       ),
   })
-  .strict();
+  .strict()
+  .refine(
+    (config) =>
+      !config.enabled ||
+      config.includeAresCalendar ||
+      Boolean(config.googleCalendarId),
+    "Select at least one calendar before enabling reminders.",
+  );
 
 export type CalendarReminderConfig = z.infer<
   typeof calendarReminderConfigSchema
@@ -358,8 +366,8 @@ function parseIcsDateValue(
     return {
       date,
       allDay: false,
-      timeZone: CALENDAR_TIME_ZONE,
-      wallParts: getZonedParts(date, CALENDAR_TIME_ZONE),
+      timeZone: "UTC",
+      wallParts,
     };
   }
   const timeZone = safeTimeZone(params.TZID);
@@ -372,6 +380,7 @@ interface ParsedRrule {
   freq: "DAILY" | "WEEKLY";
   interval: number;
   byDay: Set<string>;
+  weekStart: number;
   untilMs: number | null;
   count: number | null;
 }
@@ -387,44 +396,53 @@ function parseRrule(raw: string): ParsedRrule | null {
       .toUpperCase();
   }
   if (fields.FREQ !== "DAILY" && fields.FREQ !== "WEEKLY") return null;
-  const intervalRaw = fields.INTERVAL
-    ? Number.parseInt(fields.INTERVAL, 10)
-    : 1;
-  const interval =
-    Number.isFinite(intervalRaw) && intervalRaw >= 1 && intervalRaw <= 52
-      ? intervalRaw
-      : 1;
+  if (
+    Object.keys(fields).some(
+      (key) =>
+        !["FREQ", "INTERVAL", "BYDAY", "WKST", "UNTIL", "COUNT"].includes(key),
+    )
+  )
+    return null;
+  const weekStart = (ICS_WEEKDAYS as readonly string[]).indexOf(
+    fields.WKST ?? "MO",
+  );
+  const interval = Number(fields.INTERVAL ?? 1);
+  if (
+    weekStart < 0 ||
+    !Number.isInteger(interval) ||
+    interval < 1 ||
+    interval > 52
+  )
+    return null;
   const byDay = new Set<string>();
   if (fields.BYDAY) {
     for (const token of fields.BYDAY.split(",")) {
-      const code = token.slice(-2);
-      if ((ICS_WEEKDAYS as readonly string[]).includes(code)) {
-        byDay.add(code);
-      }
+      if (!(ICS_WEEKDAYS as readonly string[]).includes(token)) return null;
+      byDay.add(token);
     }
   }
   let untilMs: number | null = null;
   if (fields.UNTIL) {
     const parsedUntil = parseIcsDateValue(fields.UNTIL, {});
-    if (parsedUntil) {
-      untilMs = parsedUntil.allDay
+    if (!parsedUntil) return null;
+    untilMs = parsedUntil.allDay
         ? parsedUntil.date.getTime() + DAY_MS - 1
         : parsedUntil.date.getTime();
-    }
   }
-  const countRaw = fields.COUNT ? Number.parseInt(fields.COUNT, 10) : null;
-  const count =
-    countRaw !== null && Number.isFinite(countRaw) && countRaw >= 1
-      ? Math.min(countRaw, 500)
-      : null;
-  return { freq: fields.FREQ, interval, byDay, untilMs, count };
+  const count = fields.COUNT ? Number(fields.COUNT) : null;
+  if (
+    count !== null &&
+    (!Number.isSafeInteger(count) || count < 1 || untilMs !== null)
+  )
+    return null;
+  return { freq: fields.FREQ, interval, byDay, weekStart, untilMs, count };
 }
 
 function expandIcsOccurrences(
   start: ParsedIcsDate,
   durationMs: number | null,
   rrule: ParsedRrule,
-  excludedYmds: ReadonlySet<string>,
+  excludedStarts: ReadonlySet<string>,
   windowStartMs: number,
   windowEndMs: number,
 ): Array<{ start: Date; end: Date | null }> {
@@ -435,74 +453,64 @@ function expandIcsOccurrences(
     start.wallParts.day,
   );
   const anchorWeekdayIndex = new Date(anchorUtcDay).getUTCDay();
-  const anchorWeekStart = anchorUtcDay - anchorWeekdayIndex * DAY_MS;
-  const byDay =
-    rrule.byDay.size > 0
-      ? rrule.byDay
-      : new Set<string>([ICS_WEEKDAYS[anchorWeekdayIndex]]);
-
-  const windowStartDay = new Date(windowStartMs - DAY_MS);
-  const startSearchUtc = Math.max(
-    anchorUtcDay,
-    Date.UTC(
-      windowStartDay.getUTCFullYear(),
-      windowStartDay.getUTCMonth(),
-      windowStartDay.getUTCDate(),
-    ),
+  // Every 7 * INTERVAL days the weekday pattern repeats. Count complete
+  // cycles arithmetically, even for a COUNT rule that started years ago.
+  const cycleDays = 7 * rrule.interval;
+  const offsets: number[] = [];
+  const anchorDayInWeek = (anchorWeekdayIndex + 7 - rrule.weekStart) % 7;
+  for (let i = 0; i < 7; i++) {
+    const offset =
+      rrule.freq === "DAILY"
+        ? i * rrule.interval
+        : i >= anchorDayInWeek
+          ? i - anchorDayInWeek
+          : cycleDays + i - anchorDayInWeek;
+    const weekday = ICS_WEEKDAYS[(anchorWeekdayIndex + offset) % 7];
+    if (
+      rrule.byDay.size
+        ? rrule.byDay.has(weekday)
+        : rrule.freq === "DAILY" || offset === 0
+    ) {
+      offsets.push(offset);
+    }
+  }
+  offsets.sort((a, b) => a - b);
+  if (!offsets.length) return results;
+  const firstCycle = Math.max(
+    0,
+    Math.floor((windowStartMs - DAY_MS - anchorUtcDay) / (cycleDays * DAY_MS)),
   );
-
-  let matchedTotal = 0;
-  // If COUNT is specified and the series started long before the window, step
-  // from anchor only when bounded; otherwise start at windowStart to stay fast.
-  const canHonorCount =
-    rrule.count !== null &&
-    (startSearchUtc - anchorUtcDay) / DAY_MS <= MAX_EXPANSION_DAYS;
-  let cursorMs = canHonorCount ? anchorUtcDay : startSearchUtc;
-
-  for (
-    let step = 0;
-    step < MAX_EXPANSION_DAYS && results.length < MAX_EXPANSION_OCCURRENCES;
-    step += 1, cursorMs += DAY_MS
-  ) {
-    if (cursorMs > windowEndMs + DAY_MS) break;
-    const cursorDate = new Date(cursorMs);
-    if (rrule.freq === "DAILY") {
-      const daysSinceAnchor = Math.round((cursorMs - anchorUtcDay) / DAY_MS);
-      if (daysSinceAnchor < 0 || daysSinceAnchor % rrule.interval !== 0) {
-        continue;
+  let matchedTotal = firstCycle * offsets.length;
+  for (let cycle = firstCycle; ; cycle++) {
+    const base = anchorUtcDay + cycle * cycleDays * DAY_MS;
+    if (base > windowEndMs + DAY_MS) break;
+    if (cycle - firstCycle > MAX_EXPANSION_DAYS / cycleDays + 1)
+      throw new Error("Calendar window is too large.");
+    for (const offset of offsets) {
+      const cursorDate = new Date(base + offset * DAY_MS);
+      if (rrule.count !== null && ++matchedTotal > rrule.count) return results;
+      const candidateStart = zonedWallTimeToUtc(
+        {
+          year: cursorDate.getUTCFullYear(),
+          month: cursorDate.getUTCMonth() + 1,
+          day: cursorDate.getUTCDate(),
+          hour: start.wallParts.hour,
+          minute: start.wallParts.minute,
+          second: start.wallParts.second,
+        },
+        start.timeZone,
+      );
+      const startMs = candidateStart.getTime();
+      if (rrule.untilMs !== null && startMs > rrule.untilMs) return results;
+      if (excludedStarts.has(candidateStart.toISOString())) continue;
+      if (startMs >= windowStartMs && startMs <= windowEndMs) {
+        if (results.length >= MAX_EXPANSION_OCCURRENCES)
+          throw new Error("Too many calendar occurrences.");
+        results.push({
+          start: candidateStart,
+          end: durationMs !== null ? new Date(startMs + durationMs) : null,
+        });
       }
-    } else {
-      const weekday = ICS_WEEKDAYS[cursorDate.getUTCDay()];
-      if (!byDay.has(weekday)) continue;
-      const weekStart = cursorMs - cursorDate.getUTCDay() * DAY_MS;
-      const weeks = Math.round((weekStart - anchorWeekStart) / (7 * DAY_MS));
-      if (weeks < 0 || weeks % rrule.interval !== 0) continue;
-    }
-
-    const candidateStart = zonedWallTimeToUtc(
-      {
-        year: cursorDate.getUTCFullYear(),
-        month: cursorDate.getUTCMonth() + 1,
-        day: cursorDate.getUTCDate(),
-        hour: start.wallParts.hour,
-        minute: start.wallParts.minute,
-        second: start.wallParts.second,
-      },
-      start.timeZone,
-    );
-    const startMs = candidateStart.getTime();
-    if (rrule.untilMs !== null && startMs > rrule.untilMs) break;
-    matchedTotal += 1;
-    if (canHonorCount && rrule.count !== null && matchedTotal > rrule.count) {
-      break;
-    }
-    const candidateYmd = ymdInTimeZone(candidateStart, start.timeZone);
-    if (excludedYmds.has(candidateYmd)) continue;
-    if (startMs >= windowStartMs && startMs <= windowEndMs) {
-      results.push({
-        start: candidateStart,
-        end: durationMs !== null ? new Date(startMs + durationMs) : null,
-      });
     }
   }
   return results;
@@ -519,6 +527,8 @@ export function parseIcsEvents(
   const windowEndMs = windowEnd.getTime();
   const events: ReminderEvent[] = [];
 
+  const replacements = new Map<string, ReminderEvent | null>();
+  let recurrenceId: string | null = null;
   let inEvent = false;
   let veventCount = 0;
   let uid = "";
@@ -531,6 +541,7 @@ export function parseIcsEvents(
   const exdates = new Set<string>();
 
   const resetEvent = () => {
+    recurrenceId = null;
     uid = "";
     summary = "";
     location = "";
@@ -542,16 +553,20 @@ export function parseIcsEvents(
   };
 
   const commitEvent = () => {
-    if (!dtStart || status.toUpperCase() === "CANCELLED") return;
     const cleanTitle = sanitizeInline(unescapeIcsText(summary), 180) || "Untitled event";
     const cleanLocation = sanitizeInline(unescapeIcsText(location), 180) || null;
     const cleanUid = sanitizeInline(uid, 120) || cleanTitle;
+    const original = recurrenceId ? `gcal:${cleanUid}_${recurrenceId}` : null;
+    if (original) replacements.set(original, null);
+    if (status.toUpperCase() === "CANCELLED") return;
+    if (!dtStart) throw new Error("Invalid calendar start.");
     const durationMs =
       dtEnd && dtEnd.date.getTime() >= dtStart.date.getTime()
         ? dtEnd.date.getTime() - dtStart.date.getTime()
         : null;
 
     const rrule = rruleRaw ? parseRrule(rruleRaw) : null;
+    if (rruleRaw && !rrule) throw new Error("Unsupported calendar recurrence.");
     if (rrule) {
       const occurrences = expandIcsOccurrences(
         dtStart,
@@ -581,8 +596,8 @@ export function parseIcsEvents(
     const startMs = dtStart.date.getTime();
     if (startMs >= windowStartMs && startMs <= windowEndMs) {
       const startIso = dtStart.date.toISOString();
-      events.push({
-        id: `gcal:${cleanUid}_${startIso}`,
+      const item: ReminderEvent = {
+        id: original ?? `gcal:${cleanUid}_${startIso}`,
         source: "google",
         title: cleanTitle,
         startIso,
@@ -591,7 +606,9 @@ export function parseIcsEvents(
         location: cleanLocation,
         category: null,
         url: null,
-      });
+      };
+      if (original) replacements.set(original, item);
+      else events.push(item);
     }
   };
 
@@ -599,7 +616,7 @@ export function parseIcsEvents(
     const trimmed = line.trim();
     if (trimmed === "BEGIN:VEVENT") {
       veventCount += 1;
-      if (veventCount > MAX_ICS_VEVENTS) break;
+      if (veventCount > MAX_ICS_VEVENTS) throw new Error("Too many calendar components.");
       inEvent = true;
       resetEvent();
       continue;
@@ -631,20 +648,29 @@ export function parseIcsEvents(
     else if (prop === "SUMMARY") summary = value;
     else if (prop === "LOCATION") location = value;
     else if (prop === "STATUS") status = value.trim();
-    else if (prop === "RRULE") rruleRaw = value.trim();
+    else if (prop === "RECURRENCE-ID") {
+      const parsed = parseIcsDateValue(value, params);
+      if (!parsed || params.RANGE)
+        throw new Error("Unsupported calendar exception.");
+      recurrenceId = parsed.date.toISOString();
+    } else if (prop === "RRULE" && !rruleRaw) rruleRaw = value.trim();
+    else if (prop === "RRULE" || prop === "RDATE" || prop === "EXRULE")
+      throw new Error("Unsupported calendar recurrence.");
     else if (prop === "DTSTART") dtStart = parseIcsDateValue(value, params);
     else if (prop === "DTEND") dtEnd = parseIcsDateValue(value, params);
     else if (prop === "EXDATE") {
       for (const token of value.split(",")) {
         const parsed = parseIcsDateValue(token.trim(), params);
-        if (parsed) {
-          exdates.add(ymdInTimeZone(parsed.date, parsed.timeZone));
-        }
+        if (!parsed) throw new Error("Invalid calendar exception.");
+        exdates.add(parsed.date.toISOString());
       }
     }
   }
 
-  return events;
+  if (inEvent) throw new Error("Incomplete calendar.");
+  const effective = events.filter(event => !replacements.has(event.id));
+  for (const item of replacements.values()) if (item) effective.push(item);
+  return effective.sort((a,b) => a.startIso.localeCompare(b.startIso));
 }
 
 async function readResponseWithCap(
@@ -732,15 +758,16 @@ export async function loadAresUpcomingEvents(
   windowStart: Date,
   windowEnd: Date,
 ): Promise<ReminderEvent[]> {
-  const snapshot = await adminDb
-    .collection("events")
-    .where("isDeleted", "==", 0)
-    .where("status", "==", "published")
-    .orderBy("dateStart", "asc")
-    .limit(ARES_EVENTS_QUERY_LIMIT)
-    .get();
+  const documents = await readBoundedPages(
+    adminDb
+      .collection("events")
+      .where("isDeleted", "==", 0)
+      .where("status", "==", "published")
+      .orderBy("dateStart", "asc"),
+    ARES_EVENTS_QUERY_LIMIT,
+  );
 
-  const resolvedDocs = snapshot.docs.map((document) => ({
+  const resolvedDocs = documents.map((document) => ({
     id: document.id,
     raw: document.data() as EventDocument,
     publicData: resolvePublicEventData(document.data() as EventDocument),
@@ -760,7 +787,7 @@ export async function loadAresUpcomingEvents(
     false,
   );
   const venueLabels = await loadPublicVenueLabels(
-    feedLocationIds(snapshot.docs, occurrenceStates),
+    feedLocationIds(documents, occurrenceStates),
   );
 
   const windowStartMs = windowStart.getTime();
@@ -902,11 +929,18 @@ export function formatPreEventReminder(
   event: ReminderEvent,
   kind: "lead" | "advance24h",
   leadTimeMinutes: number,
+  now?: Date,
 ): string {
+  const start = new Date(event.startIso);
+  const minutes = now
+    ? Math.round((start.getTime() - now.getTime()) / MINUTE_MS)
+    : leadTimeMinutes;
+  const day =
+    now && ymdInTimeZone(start) === ymdInTimeZone(now) ? "Today" : "Tomorrow";
   const heading =
     kind === "advance24h"
-      ? "📅 **Tomorrow on the ARES Calendar**"
-      : `⏰ **Starting in ~${leadTimeMinutes} minutes**`;
+      ? `📅 **${day} on the ARES Calendar**`
+      : `⏰ **Starting in ~${minutes} minute${minutes === 1 ? "" : "s"}**`;
   const sourceLabel =
     event.source === "google" ? "Google Calendar" : "ARES Calendar";
   const lines = [
@@ -973,19 +1007,43 @@ async function claimAndSendReminder(
   const expiresAt = new Date(
     now.getTime() + DELIVERY_RETENTION_DAYS * DAY_MS,
   ).toISOString();
+  // A transport timeout may mean Zulip accepted the message. Only a
+  // definitive rejection earns a new attempt. Never replay an expired
+  // sending lease without reconciliation.
+  const claim = {
+    kind,
+    status: "sending",
+    claimedAt: now.toISOString(),
+    leaseUntil: new Date(now.getTime() + 2 * MINUTE_MS).toISOString(),
+    expiresAt,
+  };
+  let attempts = 1;
   try {
-    await ref.create({
-      kind,
-      status: "pending",
-      claimedAt: now.toISOString(),
-      expiresAt,
-    });
+    await ref.create({ ...claim, attempts });
   } catch (error) {
-    if (isAlreadyExistsError(error)) return "duplicate";
-    throw error;
+    if (!isAlreadyExistsError(error)) throw error;
+    attempts = await adminDb.runTransaction(async tx => {
+      const prior = (await tx.get(ref)).data();
+      if (!prior) return 0;
+      if (prior.status === "sending" && prior.leaseUntil <= claim.claimedAt) {
+        tx.update(ref, { status: "unknown" });
+        return 0;
+      }
+      if (prior.status !== "failed" || typeof prior.retryAt !== "string" ||
+          prior.retryAt > claim.claimedAt || !Number.isInteger(prior.attempts) ||
+          prior.attempts < 1 || prior.attempts >= 3) return 0;
+      const next = prior.attempts + 1;
+      tx.update(ref, { ...claim, attempts: next, retryAt: null });
+      return next;
+    });
+    if (!attempts) return "duplicate";
   }
-
-  const delivered = await sendZulipMessage(stream, topic, content);
+  const result: { reason: "retryable" | "rejected" | "unknown" } = {
+    reason: "unknown",
+  };
+  const delivered = await sendZulipMessage(stream, topic, content, (reason) => {
+    result.reason = reason;
+  });
   if (delivered) {
     await ref.update({
       status: "sent",
@@ -994,7 +1052,9 @@ async function claimAndSendReminder(
     return "sent";
   }
   await ref.update({
-    status: "failed",
+    status: result.reason === "retryable" ? "failed" : result.reason,
+    retryAt: result.reason === "retryable" && attempts < 3
+      ? new Date(now.getTime() + 2 ** (attempts - 1) * MINUTE_MS).toISOString() : null,
     failedAt: new Date().toISOString(),
   });
   return "failed";
@@ -1038,10 +1098,7 @@ async function gatherUpcomingEvents(
           aresEvents = loaded;
         })
         .catch((error) => {
-          aresCalendarError =
-            error instanceof Error
-              ? error.message
-              : "Could not load ARES calendar events.";
+          aresCalendarError = "Could not load ARES calendar events.";
           logger.warn("calendarReminders", "Failed to load ARES calendar events", {
             reason: error instanceof Error ? error.name : "unknown",
           });
@@ -1057,9 +1114,7 @@ async function gatherUpcomingEvents(
         })
         .catch((error) => {
           googleCalendarError =
-            error instanceof Error
-              ? error.message
-              : "Could not fetch Google Calendar feed.";
+            "Could not load Google Calendar. Check sharing, feed size and supported daily or weekly recurrence rules.";
           logger.warn("calendarReminders", "Failed to fetch Google Calendar feed", {
             reason: error instanceof Error ? error.name : "unknown",
           });
@@ -1067,6 +1122,7 @@ async function gatherUpcomingEvents(
     );
   }
 
+  if (!tasks.length) aresCalendarError = "Select a calendar source to preview events.";
   await Promise.all(tasks);
   const events = [...aresEvents, ...googleEvents].sort(
     (a, b) => Date.parse(a.startIso) - Date.parse(b.startIso),
@@ -1093,7 +1149,7 @@ export async function sendTestCalendarReminder(
   config: CalendarReminderConfig,
   actorNickname: string,
   now = new Date(),
-): Promise<{ delivered: boolean; previewCount: number }> {
+): Promise<{ delivered: boolean; previewCount: number; sourceWarning?: string }> {
   const preview = await previewUpcomingReminders(config, now);
   const safeActor = formatInlineMarkdown(actorNickname || "ARES Coach", 60);
   const nextEvent = preview.events[0];
@@ -1111,11 +1167,18 @@ export async function sendTestCalendarReminder(
         .join(" + ") || "None selected"
     }`,
   ];
+  const sourceWarning =
+    preview.aresCalendarError || preview.googleCalendarError
+      ? preview.events.length
+        ? "Partial schedule. Some sources are unavailable."
+        : "The complete schedule is unavailable."
+      : undefined;
+  if (sourceWarning) lines.push(sourceWarning);
   if (nextEvent) {
     lines.push(
       `• **Next upcoming event:** ${formatInlineMarkdown(nextEvent.title, 140)} (${formatEventTimeEt(nextEvent)})`,
     );
-  } else {
+  } else if (!sourceWarning) {
     lines.push("• **Next upcoming event:** None scheduled in the next 7 days.");
   }
 
@@ -1124,7 +1187,7 @@ export async function sendTestCalendarReminder(
     resolveReminderTopic(config, "Calendar Reminder Test"),
     lines.join("\n"),
   );
-  return { delivered, previewCount: preview.events.length };
+  return { delivered, previewCount: preview.events.length, sourceWarning };
 }
 
 export async function deliverCalendarReminders(
@@ -1159,14 +1222,17 @@ export async function deliverCalendarReminders(
     Math.min(now.getTime() - HOUR_MS, startOfTodayEt.getTime()),
   );
   const windowEnd = new Date(now.getTime() + 26 * HOUR_MS);
-  const { events } = await gatherUpcomingEvents(config, windowStart, windowEnd);
+  const { events, googleCalendarError, aresCalendarError } =
+    await gatherUpcomingEvents(config, windowStart, windowEnd);
 
   const nowMs = now.getTime();
   const leadWindowMs = config.leadTimeMinutes * MINUTE_MS;
   let sentLead = 0;
   let sentAdvance24h = 0;
   let sentDailyAgenda = false;
-  let failed = 0;
+  const sourceFailures =
+    Number(Boolean(googleCalendarError)) + Number(Boolean(aresCalendarError));
+  let failed = sourceFailures;
 
   for (const event of events) {
     const startMs = Date.parse(event.startIso);
@@ -1179,7 +1245,7 @@ export async function deliverCalendarReminders(
         "lead",
         config.stream,
         resolveReminderTopic(config, event.title),
-        formatPreEventReminder(event, "lead", config.leadTimeMinutes),
+        formatPreEventReminder(event, "lead", config.leadTimeMinutes, now),
         now,
       );
       if (outcome === "sent") sentLead += 1;
@@ -1196,7 +1262,7 @@ export async function deliverCalendarReminders(
         "advance24h",
         config.stream,
         resolveReminderTopic(config, event.title),
-        formatPreEventReminder(event, "advance24h", config.leadTimeMinutes),
+        formatPreEventReminder(event, "advance24h", config.leadTimeMinutes, now),
         now,
       );
       if (outcome === "sent") sentAdvance24h += 1;
@@ -1223,7 +1289,7 @@ export async function deliverCalendarReminders(
           "daily_agenda",
           config.stream,
           config.fixedTopic,
-          agendaBody,
+          sourceFailures ? `Partial schedule. Some sources are unavailable.\n${agendaBody}` : agendaBody,
           now,
         );
         if (outcome === "sent") sentDailyAgenda = true;
@@ -1239,6 +1305,7 @@ export async function deliverCalendarReminders(
     sentAdvance24h,
     sentDailyAgenda,
     failed,
+    sourceFailures,
     cleanedExpired,
   });
 

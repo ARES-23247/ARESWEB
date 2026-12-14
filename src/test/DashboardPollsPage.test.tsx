@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import DashboardPollsPage, { type PollDto } from "../app/dashboard/polls/page";
@@ -54,6 +54,50 @@ describe("DashboardPollsPage", () => {
   beforeEach(() => {
     vi.mocked(authenticatedFetch).mockReset();
     authState.authorizedUser = { role: "member" };
+  });
+
+  it("keeps an error distinct from an empty poll list and retries", async () => {
+    vi.mocked(authenticatedFetch)
+      .mockResolvedValueOnce(jsonResponse({}, 503))
+      .mockResolvedValueOnce(jsonResponse({ polls: [] }));
+    render(
+      <MemoryRouter>
+        <DashboardPollsPage />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText(/Polls unavailable/)).toBeInTheDocument();
+    expect(screen.queryByText(/No open polls/)).toBeNull();
+    fireEvent.click(screen.getByLabelText("Refresh polls"));
+    expect(await screen.findByText(/No open polls/)).toBeInTheDocument();
+  });
+
+  it("moves a poll into Closed without a manual refresh", async () => {
+    vi.useFakeTimers();
+    try {
+      const poll = makePoll({
+        closesAt: new Date(Date.now() + 10000).toISOString(),
+      });
+      vi.mocked(authenticatedFetch).mockResolvedValueOnce(
+        jsonResponse({ polls: [poll] }),
+      );
+      await act(async () => {
+        render(
+          <MemoryRouter>
+            <DashboardPollsPage />
+          </MemoryRouter>,
+        );
+      });
+      expect(screen.getByText(poll.question)).toBeInTheDocument();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10000);
+      });
+      expect(screen.queryByText(poll.question)).toBeNull();
+      fireEvent.click(screen.getByText("Closed (1)"));
+      expect(screen.getByText("Closed (expired)")).toBeInTheDocument();
+      expect(screen.queryByText("Post to Zulip")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("gates unverified accounts from viewing or voting in team polls", () => {
@@ -177,7 +221,7 @@ describe("DashboardPollsPage", () => {
       target: { value: "multiple" },
     });
     fireEvent.click(screen.getByLabelText(/Anonymous voting/i));
-    fireEvent.click(screen.getByLabelText(/Also cross-post an interactive/i));
+    fireEvent.click(screen.getByLabelText(/Also cross-post to Zulip/i));
     fireEvent.change(screen.getByLabelText("Zulip topic"), {
       target: { value: "Auto" },
     });
@@ -230,9 +274,9 @@ describe("DashboardPollsPage", () => {
     fireEvent.change(screen.getByLabelText("Topic"), {
       target: { value: "Weekly Vote" },
     });
-    fireEvent.click(screen.getByRole("button", { name: /Send \/poll to Zulip/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Send to Zulip/i }));
     expect(
-      await screen.findByText(/Cross-posted interactive Zulip \/poll/i),
+      await screen.findByText(/Shared poll in Zulip/i),
     ).toBeInTheDocument();
 
     // Close poll

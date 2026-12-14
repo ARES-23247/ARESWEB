@@ -24,6 +24,7 @@ import {
 
 const {
   settingsGetMock,
+  deliveryReadMock,
   eventsGetMock,
   deliveryCreateMock,
   deliveryUpdateMock,
@@ -32,6 +33,7 @@ const {
   batchCommitMock,
 } = vi.hoisted(() => ({
   settingsGetMock: vi.fn(),
+  deliveryReadMock: vi.fn(),
   eventsGetMock: vi.fn(),
   deliveryCreateMock: vi.fn(),
   deliveryUpdateMock: vi.fn(),
@@ -42,6 +44,9 @@ const {
 
 vi.mock("../firebase-admin", () => ({
   adminDb: {
+    runTransaction: vi.fn(async (callback) =>
+      callback({ get: deliveryReadMock, update: deliveryUpdateMock }),
+    ),
     collection: vi.fn((name: string) => {
       if (name === "settings") {
         return {
@@ -53,6 +58,7 @@ vi.mock("../firebase-admin", () => ({
           where: vi.fn(),
           orderBy: vi.fn(),
           limit: vi.fn(),
+          startAfter: vi.fn().mockReturnThis(),
           get: eventsGetMock,
         };
         query.where.mockReturnValue(query);
@@ -108,6 +114,7 @@ describe("Zulip + Google Calendar reminders", () => {
     global.fetch = fetchMock;
     settingsGetMock.mockResolvedValue({ data: () => undefined });
     eventsGetMock.mockResolvedValue({ docs: [] });
+    deliveryReadMock.mockResolvedValue({data: () => ({status:"sent"})});
     deliveryCreateMock.mockResolvedValue(undefined);
     deliveryUpdateMock.mockResolvedValue(undefined);
     expiredGetMock.mockResolvedValue({ empty: true, size: 0, docs: [] });
@@ -574,7 +581,12 @@ describe("Zulip + Google Calendar reminders", () => {
     deliveryCreateMock
       .mockRejectedValueOnce({ code: 6 })
       .mockResolvedValueOnce(undefined);
-    vi.mocked(sendZulipMessage).mockResolvedValueOnce(false);
+    vi.mocked(sendZulipMessage).mockImplementationOnce(
+      async (_stream, _topic, _content, fail) => {
+        fail?.("retryable");
+        return false;
+      },
+    );
 
     const summary = await deliverCalendarReminders(
       new Date("2026-12-10T12:00:00.000Z"),
@@ -584,6 +596,193 @@ describe("Zulip + Google Calendar reminders", () => {
     expect(deliveryUpdateMock).toHaveBeenCalledWith(
       expect.objectContaining({ status: "failed" }),
     );
+  });
+
+  it("applies moved and cancelled instances by UID and original time in either order", () => {
+    const master =
+      "BEGIN:VEVENT\nUID:a\nDTSTART:20261214T153000Z\nRRULE:FREQ=DAILY\nEND:VEVENT";
+    const exception = "BEGIN:VEVENT\nUID:a\nRECURRENCE-ID:20261214T153000Z\n";
+    const start = new Date("2026-12-14T15:00Z");
+    const end = new Date("2026-12-15T15:00Z");
+    for (const detail of [
+      "DTSTART:20261214T193000Z",
+      "STATUS:CANCELLED",
+      "DTSTART:20261216T193000Z",
+    ]) {
+      const change = exception + detail + "\nEND:VEVENT";
+      for (const components of [
+        [master, change],
+        [change, master],
+      ]) {
+        const rows = parseIcsEvents(components.join("\n"), start, end);
+        expect(rows.map((row) => row.startIso)).toEqual(
+          detail.includes("14T1930") ? ["2026-12-14T19:30:00.000Z"] : [],
+        );
+      }
+    }
+  });
+
+  it("does not revive exhausted COUNT rules or schedule a Sunday on Monday", () => {
+    const start = new Date("2026-12-14T15:00Z");
+    const end = new Date("2026-12-15T15:00Z");
+    const expand = (rule: string) =>
+      parseIcsEvents(
+        "BEGIN:VEVENT\nUID:b\nDTSTART:20230101T153000Z\nRRULE:" +
+          rule +
+          "\nEND:VEVENT",
+        start,
+        end,
+      );
+    expect(expand("FREQ=DAILY;COUNT=2")).toEqual([]);
+    expect(expand("FREQ=WEEKLY;BYDAY=MO;COUNT=5")).toEqual([]);
+    expect(expand("FREQ=DAILY;BYDAY=SU")).toEqual([]);
+    expect(expand("FREQ=DAILY;BYDAY=MO;COUNT=500")).toHaveLength(1);
+    expect(() => expand("FREQ=MONTHLY")).toThrow(/Unsupported/);
+    expect(() => expand("FREQ=DAILY;BYMONTH=1")).toThrow(/Unsupported/);
+  });
+
+  it("recovers definitive failures once while uncertain, sent and in-flight claims stay blocked", async () => {
+    const now = new Date("2026-12-14T15:00Z");
+    settingsGetMock.mockResolvedValue({
+      data: () => ({
+        ...DEFAULT_CALENDAR_REMINDER_CONFIG,
+        enabled: true,
+        leadTimeMinutes: 60,
+      }),
+    });
+    eventsGetMock.mockResolvedValue({
+      docs: [
+        {
+          id: "retry",
+          data: () => ({
+            title: "Test",
+            dateStart: "2026-12-14T15:10:00Z",
+            status: "published",
+            isDeleted: 0,
+          }),
+        },
+      ],
+    });
+    vi.mocked(sendZulipMessage).mockImplementationOnce(
+      async (_s, _t, _c, fail) => {
+        fail?.("retryable");
+        return false;
+      },
+    );
+    expect((await deliverCalendarReminders(now)).failed).toBe(1);
+    const failure = deliveryUpdateMock.mock.calls[0][0];
+    expect(failure.status).toBe("failed");
+    deliveryCreateMock.mockRejectedValue({ code: 6 });
+    let state = { ...failure, attempts: 1 };
+    deliveryReadMock.mockImplementation(async () => ({ data: () => state }));
+    deliveryUpdateMock.mockImplementation((...args) => {
+      state = { ...state, ...args.at(-1) };
+    });
+    expect((await deliverCalendarReminders(now)).sentLead).toBe(0);
+    const later = new Date(now.getTime() + 2 * 60000);
+    const passes = await Promise.all([
+      deliverCalendarReminders(later),
+      deliverCalendarReminders(later),
+    ]);
+    expect(passes.reduce((n, pass) => n + pass.sentLead, 0)).toBe(1);
+    expect(state.status).toBe("sent");
+    for (const status of ["sent", "unknown", "rejected", "sending"]) {
+      state.status = status;
+      expect((await deliverCalendarReminders(later)).sentLead).toBe(0);
+    }
+    expect(sendZulipMessage).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(sendZulipMessage).mock.calls[0][2]).toContain(
+      "~10 minutes",
+    );
+  });
+
+  it("reports unavailable and partial sources, keeping genuine emptiness separate", async () => {
+    const config = {
+      ...DEFAULT_CALENDAR_REMINDER_CONFIG,
+      enabled: true,
+      includeAresCalendar: true,
+    };
+    expect(
+      calendarReminderConfigSchema.safeParse({
+        ...config,
+        includeAresCalendar: false,
+        googleCalendarId: null,
+      }).success,
+    ).toBe(false);
+    settingsGetMock.mockResolvedValue({ data: () => config });
+    eventsGetMock.mockRejectedValue(new Error("private diagnostic"));
+    expect((await deliverCalendarReminders()).failed).toBe(1);
+    const test = await sendTestCalendarReminder(config, "Coach");
+    expect(test.sourceWarning).toContain("unavailable");
+    expect(vi.mocked(sendZulipMessage).mock.calls[0][2]).not.toMatch(
+      /None scheduled|private diagnostic/,
+    );
+    eventsGetMock.mockResolvedValue({
+      docs: [
+        {
+          id: "only",
+          data: () => ({
+            title: "Test",
+            dateStart: "2026-12-14T15:10:00Z",
+            status: "published",
+            isDeleted: 0,
+          }),
+        },
+      ],
+    });
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 503 });
+    const partial = await sendTestCalendarReminder(
+      { ...config, googleCalendarId: "test@group.calendar.google.com" },
+      "Coach",
+      new Date("2026-12-14T15:00Z"),
+    );
+    expect(partial.sourceWarning).toContain("Partial");
+    expect(partial.previewCount).toBe(1);
+  });
+
+  it("includes an ongoing series and a recent event beyond 200 old events", async () => {
+    const past = Array.from({ length: 200 }, (_, index) => ({
+      id: String(index),
+      data: () => ({
+        dateStart: "2020-01-06T15:30:00Z",
+        title: "Past",
+        status: "published",
+        isDeleted: 0,
+      }),
+    }));
+    const current = {
+      id: "next",
+      data: () => ({
+        dateStart: "2026-12-14T16:00:00Z",
+        title: "Next",
+        status: "published",
+        isDeleted: 0,
+      }),
+    };
+    const series = {
+      id: "series",
+      data: () => ({
+        ...past[0].data(),
+        title: "Series",
+        recurrence: { frequency: "weekly", interval: 1, byDay: ["MO"] },
+      }),
+    };
+    eventsGetMock
+      .mockResolvedValueOnce({ docs: [series, ...past] })
+      .mockResolvedValueOnce({ docs: [past[199], current] });
+    const rows = await loadAresUpcomingEvents(
+      new Date("2026-12-14T15:00Z"),
+      new Date("2026-12-15T15:00Z"),
+    );
+    expect(rows.map((row) => row.title).sort()).toEqual(["Next", "Series"]);
+    expect(
+      formatPreEventReminder(
+        { ...rows[0], startIso: "2026-12-15T04:30:00Z" },
+        "advance24h",
+        60,
+        new Date("2026-12-14T05:15:00Z"),
+      ),
+    ).toContain("Today");
   });
 
   it("previews upcoming reminders surfacing explicit source errors and sends test reminders", async () => {
@@ -599,8 +798,8 @@ describe("Zulip + Google Calendar reminders", () => {
       new Date("2026-12-10T12:00:00.000Z"),
     );
     expect(preview.events).toEqual([]);
-    expect(preview.aresCalendarError).toContain("Firestore offline");
-    expect(preview.googleCalendarError).toContain("HTTP 403");
+    expect(preview.aresCalendarError).toContain("Could not load ARES");
+    expect(preview.googleCalendarError).toContain("Could not load Google");
 
     eventsGetMock.mockResolvedValueOnce({ docs: [] });
     const testResult = await sendTestCalendarReminder(

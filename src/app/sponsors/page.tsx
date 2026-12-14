@@ -117,9 +117,19 @@ export default function SponsorsPage() {
       if (!isRecord(payload) || !Array.isArray(payload.sponsors)) {
         throw new Error("HTTP 502: Invalid sponsor response");
       }
-      setSponsors(payload.sponsors.map(parseSponsor).filter((sponsor): sponsor is Sponsor => sponsor !== null));
+      const valid = payload.sponsors
+        .map(parseSponsor)
+        .filter((sponsor): sponsor is Sponsor => sponsor !== null);
+      setSponsors(valid);
       setFailedLogoKeys(new Set());
-      setSponsorLoadError(null);
+      setSponsorLoadError(
+        valid.length === payload.sponsors.length &&
+          !payload.hasMore &&
+          !payload.nextCursor &&
+          payload.success !== false
+          ? null
+          : "The partner list is incomplete. The full count is unavailable.",
+      );
     } catch (error) {
       logger.error("Failed to load sponsors from the public API:", error);
       setSponsorLoadError(error instanceof Error ? error.message : String(error));
@@ -235,7 +245,7 @@ export default function SponsorsPage() {
           </button>
         </div>
 
-        <SponsorFactSheetSection publishedPartnerCount={sponsors.length} />
+        <SponsorFactSheetSection publishedPartnerCount={isLoadingSponsors || isRefreshingSponsors || sponsorLoadError ? null : sponsors.length} />
 
         {/* Sponsor showcase */}
         {isLoadingSponsors ? (
@@ -452,11 +462,11 @@ export default function SponsorsPage() {
         </section>
 
         {/* Form Section */}
-        <section id="sponsor-form-section" aria-labelledby="sponsor-form-heading" className="mt-24 p-6 md:p-12 ares-cut-lg bg-obsidian border border-ares-red/20 text-left flex flex-col lg:flex-row gap-12 overflow-hidden relative shadow-2xl">
+        <section id="sponsor-form-section" aria-labelledby="sponsor-form-heading" className="mt-24 p-3 sm:p-6 md:p-12 ares-cut-lg bg-obsidian border border-ares-red/20 text-left flex flex-col lg:flex-row gap-12 overflow-hidden relative shadow-2xl">
           
-          <div className="flex-1 relative z-10 flex flex-col justify-between bg-obsidian p-6 ares-cut border border-white/5">
+          <div className="min-w-0 flex-1 relative z-10 flex flex-col justify-between bg-obsidian p-3 sm:p-6 ares-cut border border-white/5">
             <div>
-              <h2 id="sponsor-form-heading" className="text-4xl md:text-5xl font-black text-white mb-6 uppercase tracking-tighter font-heading">
+              <h2 id="sponsor-form-heading" className="text-2xl sm:text-4xl [overflow-wrap:anywhere] md:text-5xl font-black text-white mb-6 uppercase tracking-tighter font-heading">
                 Join the<br/><span className="text-ares-gold">Engineering Journey.</span>
               </h2>
               <p className="text-marble text-base mb-8 max-w-xl leading-relaxed font-medium">
@@ -466,16 +476,16 @@ export default function SponsorsPage() {
             
             <div className="mt-12 lg:mt-0">
               <p className="text-marble/60 font-bold uppercase tracking-widest text-[10px] mb-3">Or email the executive board directly</p>
-              <a href={`mailto:${siteConfig.contact.sponsorship}`} className="text-xl font-extrabold text-white hover:text-ares-gold transition-colors flex items-center gap-3 w-fit group">
-                {siteConfig.contact.sponsorship} 
-                <span className="group-hover:translate-x-1 transition-transform">
+              <a href={`mailto:${siteConfig.contact.sponsorship}`} className="max-w-full text-base sm:text-xl font-extrabold text-white hover:text-ares-gold transition-colors flex items-center gap-2 w-fit group focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ares-gold">
+                <span className="min-w-0 [overflow-wrap:anywhere]">{siteConfig.contact.sponsorship}</span>
+                <span className="shrink-0 group-hover:translate-x-1 transition-transform">
                   <ArrowRight aria-hidden="true" size={18} className="text-ares-gold" />
                 </span>
               </a>
             </div>
           </div>
           
-          <div className="flex-1 relative z-10 bg-obsidian p-8 ares-cut border border-white/5 shadow-2xl">
+          <div className="min-w-0 flex-1 relative z-10 bg-obsidian p-3 sm:p-8 ares-cut border border-white/5 shadow-2xl">
             <h3 className="text-lg font-black text-white mb-6 uppercase tracking-wider flex items-center gap-2 font-heading">
               <Heart aria-hidden="true" size={18} className="text-ares-gold fill-ares-gold/20" /> Become a Sponsor
             </h3>

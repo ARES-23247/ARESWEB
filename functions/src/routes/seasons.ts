@@ -1,4 +1,5 @@
 import express from "express";
+import { readBoundedPages } from "../lib/boundedQuery";
 import rateLimit from "express-rate-limit";
 import { adminDb } from "../lib/firebase-admin";
 import { toPlainText } from "../lib/contentFormatters";
@@ -159,14 +160,14 @@ async function listDtos(
   includeArchived: boolean,
   toDto: (id: string, data: Record<string, unknown>) => Record<string, unknown>,
 ) {
-  let query = adminDb.collection(collection).orderBy("__name__").limit(200);
+  let query = adminDb.collection(collection).orderBy("__name__");
   if (!includeArchived) {
     query = query
       .where("isDeleted", "==", 0)
       .where("status", "==", "published");
   }
-  const snapshot = await query.get();
-  return snapshot.docs
+  const documents = await readBoundedPages(query, 200);
+  return documents
     .map((doc) => ({ id: doc.id, data: doc.data() || {} }))
     .filter(
       ({ data }) =>

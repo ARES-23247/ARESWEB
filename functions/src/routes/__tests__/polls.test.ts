@@ -23,6 +23,25 @@ const {
 
 let docIdCounter = 1;
 
+function pageQuery(records: () => StoredPoll[], after = "") {
+  return {
+    startAfter: (row: StoredPoll) => pageQuery(records, row.id),
+    limit: (size: number) => ({
+      get: async () => {
+        const items = records();
+        const start = after
+          ? items.findIndex((row) => row.id === after) + 1
+          : 0;
+        return {
+          docs: items
+            .slice(start, start + size)
+            .map((row) => ({ id: row.id, data: () => row.data })),
+        };
+      },
+    }),
+  };
+}
+
 function makePollRef(pollId: string) {
   return {
     id: pollId,
@@ -54,17 +73,9 @@ function makePollRef(pollId: string) {
             })),
           };
         }),
-        limit: vi.fn(() => ({
-          get: vi.fn(async () => {
-            const docs = [...votesStore.entries()]
-              .filter(([key]) => key.startsWith(`${pollId}/`))
-              .map(([key, data]) => ({
-                id: key.split("/")[1],
-                data: () => data,
-              }));
-            return { docs };
-          }),
-        })),
+        ...pageQuery(() => [...votesStore.entries()]
+          .filter(([key]) => key.startsWith(`${pollId}/`))
+          .map(([key,data]) => ({id:key.split("/")[1],data}))),
       };
     }),
   };
@@ -79,25 +90,18 @@ vi.mock("../../lib/firebase-admin", () => ({
             const pollId = id ?? `poll_${docIdCounter++}`;
             return makePollRef(pollId);
           }),
-          orderBy: vi.fn(() => ({
-            limit: vi.fn(() => ({
-              get: vi.fn(async () => {
-                const ordered: StoredPoll[] = [...pollsStore.entries()]
-                  .map(([id, data]) => ({ id, data }))
-                  .sort((a, b) =>
+          orderBy: vi.fn(() =>
+            pageQuery(() =>
+              [...pollsStore.entries()]
+                .map(([id, data]) => ({ id, data }))
+                .sort(
+                  (a, b) =>
                     String(b.data.createdAt ?? "").localeCompare(
                       String(a.data.createdAt ?? ""),
-                    ),
-                  );
-                return {
-                  docs: ordered.map((item) => ({
-                    id: item.id,
-                    data: () => item.data,
-                  })),
-                };
-              }),
-            })),
-          })),
+                    ) || b.id.localeCompare(a.id),
+                ),
+            ),
+          ),
         };
       }
       if (name === "user_profiles") {
@@ -225,6 +229,79 @@ describe("Team Polls API", () => {
       return callback(tx);
     });
   });
+
+  it("continues past archived polls and tied dates and includes all named voters", async () => {
+    const poll = {
+      question: "Test",
+      options: [
+        { id: "opt_1", label: "One" },
+        { id: "opt_2", label: "Two" },
+      ],
+      createdAt: "2026-01-01T00:00Z",
+      isAnonymous: false,
+      status: "open",
+    };
+    for (let i = 0; i < 80; i++)
+      pollsStore.set("z" + i, { ...poll, isDeleted: 1 });
+    pollsStore.set("a", { ...poll, totalVoters: 151 });
+    await handler("/", "get")(req, res, next);
+    expect(res.json.mock.calls[0][0].polls).toMatchObject([{ id: "a" }]);
+    res.json.mockClear();
+    req.authorizationRole = "coach";
+    req.query = { includeArchived: "true" };
+    await handler("/", "get")(req, res, next);
+    expect(res.json.mock.calls[0][0].polls).toHaveLength(81);
+    res.json.mockClear();
+    for (let i = 0; i < 151; i++)
+      votesStore.set("a/private-" + i, {
+        optionIds: ["opt_1"],
+        voterLabel: "Player " + i,
+      });
+    req.params = { id: "a" };
+    await handler("/:id/voters", "get")(req, res, next);
+    const payload = res.json.mock.calls[0][0];
+    expect(payload.totalVoters).toBe(151);
+    expect(payload.votersByOption.opt_1).toHaveLength(151);
+    expect(JSON.stringify(payload)).not.toContain("private-");
+  });
+
+  it.each([
+    { isAnonymous: true },
+    { selectionMode: "multiple" },
+    { closesAt: "2099-01-01T12:00:00Z" },
+  ])(
+    "links restricted ballots for creation and moderator sharing (%j)",
+    async (fields) => {
+      req.authorizationRole = "coach";
+      const target = { stream: "general", topic: "Poll" };
+      req.body = {
+        question: "Which practice?",
+        options: ["Monday", "Tuesday"],
+        selectionMode: "single",
+        isAnonymous: false,
+        crossPostToZulip: target,
+        ...fields,
+      };
+      await handler("/", "post")(req, res, next);
+      const id = res.json.mock.calls[0][0].poll.id;
+      req.params = { id };
+      req.body = target;
+      await handler("/:id/crosspost-zulip", "post")(req, res, next);
+      expect(sendZulipMessage).toHaveBeenCalledTimes(2);
+      for (const call of vi.mocked(sendZulipMessage).mock.calls) {
+        expect(call[2]).toContain(
+          "https://aresfirst.org/dashboard/polls#poll-" + id,
+        );
+        expect(call[2]).not.toMatch(/^\/poll/);
+      }
+      pollsStore.set(id, { ...pollsStore.get(id), status: "closed" });
+      await handler("/:id/crosspost-zulip", "post")(req, res, next);
+      expect(next).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 409 }),
+      );
+      expect(sendZulipMessage).toHaveBeenCalledTimes(2);
+    },
+  );
 
   it("formats native Zulip /poll content while stripping mentions and newlines", () => {
     const content = formatZulipPollContent("Practice @all\ntime?", [

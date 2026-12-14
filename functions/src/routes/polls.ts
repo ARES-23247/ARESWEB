@@ -1,4 +1,5 @@
 import express from "express";
+import { readBoundedPages } from "../lib/boundedQuery";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { adminDb } from "../lib/firebase-admin";
@@ -186,6 +187,17 @@ export function formatZulipPollContent(
     );
   }
   return [`/poll ${safeQuestion}`, ...safeOptions].join("\n");
+}
+
+function crossPostContent(id: string, poll: PollDocument): string {
+  const question = typeof poll.question === "string" ? poll.question : "";
+  if (poll.isAnonymous || poll.closesAt || poll.selectionMode !== "single") {
+    return `[Vote on the ARES website](https://aresfirst.org/dashboard/polls#poll-${encodeURIComponent(id)})\n${sanitizeZulipUserText(question).slice(0, 200)}`;
+  }
+  return formatZulipPollContent(
+    question,
+    readOptions(poll.options).map((option) => option.label),
+  );
 }
 
 function resolvePollZulipStream(
@@ -397,21 +409,21 @@ router.get(
       req.query.includeArchived === "true" &&
       isModeratorRole(req.authorizationRole);
 
-    const snapshot = await adminDb
-      .collection(POLLS_COLLECTION)
-      .orderBy("createdAt", "desc")
-      .limit(POLL_LIST_LIMIT)
-      .get();
+    const documents = await readBoundedPages(
+      adminDb.collection(POLLS_COLLECTION).orderBy("createdAt", "desc"),
+      POLL_LIST_LIMIT,
+    );
 
-    const visibleDocs = snapshot.docs.filter((doc) => {
+    const visibleDocs = documents.filter((doc) => {
       const data = doc.data() as PollDocument;
       return includeArchived ? true : data.isDeleted !== 1;
     });
 
     const uid = req.user!.uid;
     const myVotesByPoll = new Map<string, string[]>();
-    if (visibleDocs.length > 0) {
-      const voteRefs = visibleDocs.map((doc) =>
+    for (let offset = 0; offset < visibleDocs.length; offset += POLL_LIST_LIMIT) {
+      const page = visibleDocs.slice(offset, offset + POLL_LIST_LIMIT);
+      const voteRefs = page.map((doc) =>
         adminDb
           .collection(POLLS_COLLECTION)
           .doc(doc.id)
@@ -424,7 +436,7 @@ router.get(
         const optionIds = voteSnap.data()?.optionIds;
         if (Array.isArray(optionIds)) {
           myVotesByPoll.set(
-            visibleDocs[index].id,
+            page[index].id,
             optionIds.filter((item): item is string => typeof item === "string"),
           );
         }
@@ -504,20 +516,16 @@ router.post(
             ),
           );
 
+    const pollRef = adminDb.collection(POLLS_COLLECTION).doc();
     // Validate Zulip cross-post permissions & formatting BEFORE saving the poll.
     let targetZulipStream: string | null = null;
     let targetZulipTopic: string | null = null;
-    let zulipPollContent: string | null = null;
     if (input.crossPostToZulip) {
       targetZulipStream = resolvePollZulipStream(
         input.crossPostToZulip.stream,
         req.authorizationRole,
       );
       targetZulipTopic = sanitizePollTopic(input.crossPostToZulip.topic);
-      zulipPollContent = formatZulipPollContent(
-        cleanQuestion,
-        cleanOptionLabels,
-      );
     }
 
     const options: PollOptionRecord[] = cleanOptionLabels.map((label, idx) => ({
@@ -531,7 +539,6 @@ router.post(
 
     const uid = req.user!.uid;
     const createdByLabel = await resolveMemberNickname(uid);
-    const pollRef = adminDb.collection(POLLS_COLLECTION).doc();
     const pollRecord: PollDocument = {
       question: cleanQuestion,
       description: cleanDescription,
@@ -552,6 +559,10 @@ router.post(
       archivedAt: null,
       archivedByUid: null,
     };
+    const zulipPollContent =
+      targetZulipStream && targetZulipTopic
+        ? crossPostContent(pollRef.id, pollRecord)
+        : null;
     await pollRef.set(pollRecord);
 
     let zulipPosted = false;
@@ -754,14 +765,15 @@ router.get(
       votersByOption[option.id] = [];
     }
 
-    const votesSnap = await adminDb
-      .collection(POLLS_COLLECTION)
-      .doc(pollId)
-      .collection("votes")
-      .limit(POLL_VOTERS_LIMIT)
-      .get();
+    const votes = await readBoundedPages(
+      adminDb
+        .collection(POLLS_COLLECTION)
+        .doc(pollId)
+        .collection("votes"),
+      POLL_VOTERS_LIMIT,
+    );
 
-    for (const voteDoc of votesSnap.docs) {
+    for (const voteDoc of votes) {
       const voteData = voteDoc.data();
       const rawLabel =
         typeof voteData.voterLabel === "string" && voteData.voterLabel.trim()
@@ -784,7 +796,7 @@ router.get(
     res.json({
       pollId,
       votersByOption,
-      totalVoters: votesSnap.docs.length,
+      totalVoters: votes.length,
     });
   }),
 );
@@ -853,7 +865,7 @@ router.patch(
   }),
 );
 
-// POST /api/polls/:id/crosspost-zulip — Cross-post an existing poll as a native Zulip /poll
+// POST /api/polls/:id/crosspost-zulip — Share an open poll using the same rules as creation
 router.post(
   "/:id/crosspost-zulip",
   ensureMentorOrAdmin,
@@ -889,11 +901,14 @@ router.post(
       throw new ApiError(404, "Poll not found.");
     }
 
-    const options = readOptions(data.options);
-    const content = formatZulipPollContent(
-      typeof data.question === "string" ? data.question : "",
-      options.map((option) => option.label),
-    );
+    if (
+      data.status !== "open" ||
+      (typeof data.closesAt === "string" &&
+        Date.parse(data.closesAt) <= Date.now())
+    ) {
+      throw new ApiError(409, "Closed polls cannot be cross-posted.");
+    }
+    const content = crossPostContent(pollId, data);
     const delivered = await sendZulipMessage(stream, topic, content);
     if (!delivered) {
       throw new ApiError(502, "Zulip did not accept the poll.");

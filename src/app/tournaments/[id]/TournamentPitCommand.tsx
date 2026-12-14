@@ -72,6 +72,8 @@ interface TournamentPitCommandProps {
   userUid?: string | null;
   matches: TournamentMatch[];
   pitState: TournamentPitState | undefined;
+  loading?: boolean;
+  loadFailed?: boolean;
   onRefreshPitState?: () => void;
   onSavePitState: (next: PitStateOutboxPayload) => Promise<unknown>;
 }
@@ -81,6 +83,8 @@ export function TournamentPitCommand({
   userUid,
   matches,
   pitState,
+  loading,
+  loadFailed,
   onRefreshPitState,
   onSavePitState,
 }: TournamentPitCommandProps) {
@@ -415,11 +419,30 @@ export function TournamentPitCommand({
   const lookupTeamOpr = (teamNum: string) =>
     tournament.oprList?.find((t) => t.teamNumber === teamNum)?.opr;
 
+  const readNotice = loadFailed ? (
+    <div role="alert">
+      Unable to load pit data.{" "}
+      {hasPendingPitSync
+        ? "Showing local changes awaiting sync."
+        : pitState
+          ? "Showing previously loaded data."
+          : "Pit status is unavailable."}{" "}
+      <button type="button" className="underline" onClick={onRefreshPitState}>
+        Retry pit data
+      </button>
+    </div>
+  ) : loading ? (
+    <p role="status">Loading pit data…</p>
+  ) : null;
+
+  if (readNotice && !pitState && !hasPendingPitSync) return readNotice;
+
   return (
     <section
       aria-labelledby="pit-readiness-heading"
       className="bg-white/5 border border-white/10 rounded-2xl p-6 relative overflow-hidden backdrop-blur-sm shadow-xl space-y-6"
     >
+      {readNotice}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/5 pb-4">
         <div>
           <h2

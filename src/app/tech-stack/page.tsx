@@ -34,7 +34,7 @@ export default function TechStackPage() {
       <section className="py-24 bg-black/10 border-y border-white/5">
         <div className="max-w-7xl mx-auto px-6">
           <div className="text-center mb-16">
-            <h2 className="text-3xl font-black uppercase text-white font-heading tracking-tight">
+            <h2 className="text-2xl min-[440px]:text-3xl [overflow-wrap:anywhere] font-black uppercase text-white font-heading tracking-tight">
               Core Infrastructure
             </h2>
             <p className="text-xs text-marble/60 uppercase tracking-widest mt-2 font-semibold">

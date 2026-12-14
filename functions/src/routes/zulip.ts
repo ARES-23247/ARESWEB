@@ -431,7 +431,10 @@ router.post(
       success: true,
       stream: config.stream,
       previewCount: result.previewCount,
-      message: "Test calendar reminder delivered to Zulip.",
+      sourceWarning: result.sourceWarning,
+      message: result.sourceWarning
+        ? `Test calendar reminder delivered to Zulip. ${result.sourceWarning}`
+        : "Test calendar reminder delivered to Zulip.",
     });
   }),
 );

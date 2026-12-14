@@ -32,15 +32,15 @@ export default function LeaderboardPage() {
 
       <section className="relative flex items-center overflow-hidden bg-obsidian py-16 md:py-20">
         <GreekMeander variant="thin" opacity="opacity-25" className="absolute left-0 top-0" />
-        <div className="relative z-10 mx-auto max-w-4xl px-6 text-center">
+        <div className="relative z-10 mx-auto min-w-0 w-full max-w-4xl px-6 text-center">
           <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-2xl border border-ares-gold/30 bg-ares-gold/10">
             <Trophy aria-hidden="true" size={32} className="text-ares-gold" />
           </div>
           <p className="mb-4 font-heading text-[10px] font-black uppercase tracking-[0.4em] text-ares-gold">
             Recognition program
           </p>
-          <h1 className="mb-6 font-heading text-4xl font-black uppercase tracking-tight text-white md:text-7xl">
-            Team <span className="ares-cut-sm inline-block bg-ares-red px-4 py-1 pb-3 text-white shadow-xl sm:px-6">Recognition</span>
+          <h1 className="mb-6 font-heading text-2xl min-[440px]:text-4xl [overflow-wrap:anywhere] font-black uppercase tracking-tight text-white md:text-7xl">
+            Team <span className="ares-cut-sm inline-block max-w-full bg-ares-red px-4 py-1 pb-3 text-white shadow-xl sm:px-6">Recognition</span>
           </h1>
           <p className="mx-auto mt-6 max-w-2xl border-t border-white/10 pt-6 text-base leading-relaxed text-marble/85 md:text-lg">
             ARES has not published an official member ranking. We will only show results after the team approves clear rules and verifies the data.

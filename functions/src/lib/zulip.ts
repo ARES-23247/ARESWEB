@@ -55,11 +55,13 @@ export function getZulipCredentials() {
 export async function sendZulipMessage(
   stream: string,
   topic: string,
-  content: string
+  content: string,
+  onFailure?: (reason: "retryable" | "rejected" | "unknown") => void,
 ): Promise<boolean> {
   const { url, email, apiKey } = getZulipCredentials();
 
   if (!email || !apiKey) {
+    onFailure?.("retryable");
     logger.warn("zulip", "Integration not active: ZULIP_BOT_EMAIL and/or ZULIP_API_KEY missing.");
     return false;
   }
@@ -85,12 +87,20 @@ export async function sendZulipMessage(
     });
 
     if (!res.ok) {
+      onFailure?.(
+        res.status === 429
+          ? "retryable"
+          : res.status >= 500 || res.status === 408
+            ? "unknown"
+            : "rejected",
+      );
       logger.error("zulip", "Failed to send message", { status: res.status });
       return false;
     }
 
     return true;
   } catch (err) {
+    onFailure?.("unknown");
     logger.error("zulip", "Exception sending message", { error: err });
     return false;
   }
