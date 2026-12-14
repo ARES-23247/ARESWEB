@@ -114,6 +114,21 @@ function zonedWallTimeToDate(
   return new Date(utcGuess - secondOffset);
 }
 
+/** Interpret legacy calendar inputs in Morgantown, independent of the server's TZ.
+ * Dates without times and timestamps that already carry an offset retain their semantics. */
+export function calendarInstant(value: string): string {
+  const local = /^(\d{4})-(\d\d)-(\d\d)[T ](\d\d):(\d\d)(?::(\d\d)(?:\.(\d+))?)?$/.exec(value);
+  if (!local || !Number.isFinite(Date.parse(value.replace(" ", "T") + "Z"))) return value;
+  return zonedWallTimeToDate({
+    year: Number(local[1]),
+    month: Number(local[2]),
+    day: Number(local[3]),
+    hour: Number(local[4]),
+    minute: Number(local[5]),
+    second: Number(local[6] ?? 0),
+  }, Number((local[7] ?? "").padEnd(3, "0").slice(0, 3))).toISOString();
+}
+
 /**
  * Extracts the YYYY-MM-DD calendar date of an ISO datetime in the team
  * timezone (`America/New_York`) for zoned timestamps, or directly for floating
@@ -123,7 +138,7 @@ export function calendarDateInTimeZone(
   value: string,
   timeZone = CALENDAR_TIME_ZONE,
 ): string | null {
-  const floatingDateTime = value.match(/^(\d{4}-\d{2}-\d{2})(?:$|T)/);
+  const floatingDateTime = value.match(/^(\d{4}-\d{2}-\d{2})(?:$|[T ])/);
   const hasExplicitTimezone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(value);
   if (floatingDateTime && !hasExplicitTimezone) {
     return floatingDateTime[1];
@@ -306,7 +321,7 @@ export function shiftIsoDays(
   days: number,
   timeZone = CALENDAR_TIME_ZONE,
 ): string {
-  const floatingDateTime = value.match(/^(\d{4}-\d{2}-\d{2})(T.+)$/);
+  const floatingDateTime = value.match(/^(\d{4}-\d{2}-\d{2})([T ].+)$/);
   const hasExplicitTimezone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(value);
   if (floatingDateTime && !hasExplicitTimezone) {
     const date = new Date(`${floatingDateTime[1]}T00:00:00Z`);
@@ -435,8 +450,8 @@ export function expandEventOccurrences(
         DAY_MS,
     );
   const seriesDefaults = seriesDefaultsForOccurrence(dto);
-  return dates.map((date) =>
-    applyOccurrenceOverrides(
+  return dates.map((date) => {
+    const occurrence = applyOccurrenceOverrides(
       {
         ...dto,
         id: `${dto.id}_${date}`,
@@ -453,8 +468,15 @@ export function expandEventOccurrences(
         occurrenceDate: date,
       },
       options.occurrenceOverrides?.get(date),
-    ),
-  );
+    );
+    // Shift the wall clock and apply exceptions before resolving the offset
+    // for this date. Keep the original local fields for the series editor.
+    if (!("status" in dto)) {
+      occurrence.dateStart = calendarInstant(occurrence.dateStart);
+      if (occurrence.dateEnd) occurrence.dateEnd = calendarInstant(occurrence.dateEnd);
+    }
+    return occurrence;
+  });
 }
 
 export function occurrenceOverridesForInput(
@@ -710,11 +732,13 @@ export function eventDto(
   const coverPhotoId = candidateCoverPhotoId && /^[A-Za-z0-9_-]{1,300}$/.test(candidateCoverPhotoId)
     ? candidateCoverPhotoId
     : null;
+  const start = readString(data.dateStart) ?? "";
+  const end = readString(data.dateEnd);
   const base = {
     id,
     title: readString(data.title) ?? "Untitled event",
-    dateStart: readString(data.dateStart) ?? "",
-    dateEnd: readString(data.dateEnd),
+    dateStart: calendarInstant(start),
+    dateEnd: end ? calendarInstant(end) : null,
     description: includeLifecycle
       ? readString(data.description)
       : publicEventDescription(data.description),
@@ -929,7 +953,7 @@ export function formatIcalLocal(value: string | null): string | null {
   if (!value) return null;
   // Legacy datetime-local values already describe the team's wall clock.
   const floating =
-    /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::(\d{2})(?:\.\d+)?)?$/.exec(value);
+    /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::(\d{2})(?:\.\d+)?)?$/.exec(value);
   if (floating)
     return (
       floating[1].replaceAll("-", "") +

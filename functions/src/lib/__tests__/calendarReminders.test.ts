@@ -444,6 +444,17 @@ describe("Zulip + Google Calendar reminders", () => {
 
     const advMsg = formatPreEventReminder(event, "advance24h", 60);
     expect(advMsg).toContain("Tomorrow on the ARES Calendar");
+    for (const [now, startIso, label] of [
+      ["2026-12-15T04:45Z", "2026-12-16T05:05Z", "Wednesday, December 16"],
+      ["2026-12-14T05:15Z", "2026-12-15T04:35Z", "Today"],
+      ["2027-03-13T22:00Z", "2027-03-14T21:00Z", "Tomorrow"],
+      ["2027-11-06T21:00Z", "2027-11-07T21:00Z", "Tomorrow"],
+    ] as const) {
+      const body = formatPreEventReminder(
+        { ...event, startIso, endIso: null }, "advance24h", 60, new Date(now),
+      );
+      expect(body.split("\n")[0]).toContain(label + " on the ARES Calendar");
+    }
 
     expect(formatEventTimeEt({ ...event, allDay: true })).toContain("All day");
     expect(formatEventTimeEt({ ...event, endIso: null })).toContain("Dec 10");

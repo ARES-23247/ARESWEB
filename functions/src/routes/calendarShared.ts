@@ -181,6 +181,7 @@ export async function renderEventPage(
   documents: FirebaseFirestore.QueryDocumentSnapshot[],
   includeLifecycle: boolean,
   windowDays: number,
+  fromDate = todayYmd(),
 ) {
   const resolvedData = documents.map((document) => {
     const raw = document.data() as EventDocument;
@@ -194,8 +195,8 @@ export async function renderEventPage(
     .map((document) => document.id);
   if (recurringIds.length === 0) return { events: dtos, consumed: documents.length };
 
-  const fromDate = todayYmd();
-  const toDate = futureYmd(windowDays);
+  const toDate = new Date(Date.parse(fromDate) + windowDays * 86_400_000)
+    .toISOString().slice(0, 10);
   const occurrenceStates = await loadOccurrenceStates(
     recurringIds,
     fromDate,

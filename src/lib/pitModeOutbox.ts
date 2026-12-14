@@ -18,6 +18,7 @@ export type PitOutboxMutation =
       kind: "pit_scouting";
       payload: PitScoutingWriteInput;
       queuedAt: string;
+      needsReview?: boolean;
     }
   | {
       id: string;
@@ -296,12 +297,14 @@ async function executeOutboxFlush(
   let authExpired = false;
   const flushedKinds = new Set<PitOutboxMutation["kind"]>();
   const handledById = new Map<string, string>();
+  const conflicts = new Map<string, string>();
   const rejected: OutboxRejectedItem[] = [];
 
   for (let index = 0; index < queue.length; index += 1) {
     const item = queue[index]!;
     try {
       if (item.kind === "pit_scouting") {
+        if (item.needsReview) continue;
         if (
           !(await writePitCardInOrder(
             tournamentId,
@@ -325,7 +328,10 @@ async function executeOutboxFlush(
       handledById.set(item.id, item.queuedAt);
     } catch (err) {
       // Keep both versions of a conflicted card available for human review.
-      if (item.kind === "pit_scouting" && isConflictOutboxError(err)) continue;
+      if (item.kind === "pit_scouting" && isConflictOutboxError(err)) {
+        conflicts.set(item.id, item.queuedAt);
+        continue;
+      }
       if (isPermanentOutboxError(err)) {
         handledById.set(item.id, item.queuedAt);
         const status =
@@ -350,9 +356,13 @@ async function executeOutboxFlush(
 
   // Only acknowledge handled versions. Failed and unattempted items already
   // live in storage unless a more recent save has superseded them.
-  const remaining = listTournamentOutbox(tournamentId, uid).filter(
-    item => handledById.get(item.id) !== item.queuedAt,
-  );
+  const remaining = listTournamentOutbox(tournamentId, uid)
+    .filter(item => handledById.get(item.id) !== item.queuedAt)
+    .map(item =>
+      item.kind === "pit_scouting" && conflicts.get(item.id) === item.queuedAt
+        ? { ...item, needsReview: true }
+        : item,
+    );
   writeTournamentOutbox(
     tournamentId,
     remaining,

@@ -1673,6 +1673,48 @@ describe("calendar recurrence", () => {
     expect(occurrence.recurrence).toEqual(weeklyRule);
   });
 
+  it("uses the same Eastern instants for public one-offs and subscription entries", async () => {
+    const docs = [
+      eventDocument("winter", { dateStart: "2027-01-09T12:00:00", dateEnd: "2027-01-09T13:00:00" }),
+      eventDocument("summer", { dateStart: "2027-07-09 12:00", dateEnd: "2027-07-09 13:00" }),
+      eventDocument("zoned", { dateStart: "2027-07-09T12:00:00-07:00", dateEnd: "2027-07-09T20:00Z" }),
+    ];
+    collectionRef.get.mockResolvedValue({ docs });
+    await handler("/events", "get")(req, res, next);
+    expect(res.json.mock.calls[0][0].events).toMatchObject([
+      { dateStart: "2027-01-09T17:00:00.000Z", dateEnd: "2027-01-09T18:00:00.000Z" },
+      { dateStart: "2027-07-09T16:00:00.000Z", dateEnd: "2027-07-09T17:00:00.000Z" },
+      { dateStart: "2027-07-09T12:00:00-07:00", dateEnd: "2027-07-09T20:00Z" },
+    ]);
+    await handler("/feed", "get")(req, res, next);
+    const feed = res.send.mock.calls[0][0];
+    expect(feed).toContain("DTSTART:20270109T170000Z\r\nDTEND:20270109T180000Z");
+    expect(feed).toContain("DTSTART:20270709T160000Z\r\nDTEND:20270709T170000Z");
+    expect(feed).toContain("DTSTART:20270709T190000Z\r\nDTEND:20270709T200000Z");
+  });
+
+  it("expands the requested month beyond the default horizon, within the hard cap", async () => {
+    req.query = { fromDate: "2031-06-01", expandDays: "9999" };
+    collectionRef.get.mockResolvedValue({ docs: [
+      eventDocument("friday", {
+        dateStart: "2026-10-02T21:30:00Z", dateEnd: "2026-10-03T00:30:00Z",
+        recurrence: { frequency: "weekly", interval: 1, byDay: ["FR"] },
+      }),
+    ] });
+    await handler("/events", "get")(req, res, next);
+    const rows = res.json.mock.calls[0][0].events;
+    expect(rows).toHaveLength(27);
+    expect(rows[0].dateStart).toBe("2031-06-06T21:30:00.000Z");
+    expect(rows.at(-1).dateStart).toBe("2031-12-05T22:30:00.000Z");
+  });
+
+  it.each(["2031-02-29", "2099-15-04", "not-a-date", "9999-12-31"])("rejects invalid window start %s", async fromDate => {
+    req.query = { fromDate };
+    await handler("/events", "get")(req, res, next);
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ status: 400 }));
+    expect(collectionRef.get).not.toHaveBeenCalled();
+  });
+
   it("preserves floating local times while expanding recurring events", async () => {
     collectionRef.get.mockResolvedValue({
       docs: [
@@ -1687,8 +1729,14 @@ describe("calendar recurrence", () => {
     await handler("/events", "get")(req, res, next);
 
     const occurrence = res.json.mock.calls[0][0].events[0];
-    expect(occurrence.dateStart).toBe(`${todayYmdStr}T18:00`);
-    expect(occurrence.dateEnd).toBe(`${todayYmdStr}T20:00`);
+    const eastern = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "America/New_York", hour: "2-digit", minute: "2-digit",
+    });
+    expect(occurrence.dateStart).toMatch(/Z$/);
+    expect(occurrence.dateEnd).toMatch(/Z$/);
+    expect(eastern.format(new Date(occurrence.dateStart))).toBe("18:00");
+    expect(eastern.format(new Date(occurrence.dateEnd))).toBe("20:00");
+    expect(occurrence.seriesDateStart).toBe(`${todayYmdStr}T18:00`);
   });
 
   it("resolves a published recurring instance through the parent detail route", async () => {

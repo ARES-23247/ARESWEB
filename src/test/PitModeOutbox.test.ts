@@ -97,7 +97,13 @@ describe("pitModeOutbox", () => {
       "u",
     );
     expect(result.flushed).toBe(1);
-    expect(result.remaining).toMatchObject([{ payload }]);
+    expect(result.remaining).toMatchObject([{ payload, needsReview: true }]);
+    await flushTournamentOutbox(
+      "t1",
+      { submitPit, submitStand: vi.fn(), savePitState: vi.fn() },
+      "u",
+    );
+    expect(submitPit).toHaveBeenCalledTimes(2);
   });
 
   it("skips queued versions already superseded before dispatch", async () => {

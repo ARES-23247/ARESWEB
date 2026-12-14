@@ -4,6 +4,7 @@ import { adminDb } from "../lib/firebase-admin";
 import { toPlainText } from "../lib/contentFormatters";
 import { asyncHandler } from "../lib/utils";
 import {
+  calendarInstant,
   formatIcalLocal,
   formatIcalUntil,
   escapeIcalText,
@@ -93,13 +94,13 @@ router.get(
 
     for (const document of documents) {
       const data = resolvePublicEventData(document.data() as EventDocument);
-      const dateStart = readString(data.dateStart);
+      const dateStart = calendarInstant(readString(data.dateStart) ?? "");
       const start = formatIcalDate(dateStart);
       if (!start || !dateStart) continue;
       const recurrence = readRecurrence(data.recurrence);
       const format = recurrence ? formatIcalLocal : formatIcalDate;
       const zone = recurrence ? ";TZID=America/New_York" : "";
-      const end = format(readString(data.dateEnd)) ?? formatIcalEnd(dateStart, Boolean(recurrence));
+      const end = format(calendarInstant(readString(data.dateEnd) ?? "")) ?? formatIcalEnd(dateStart, Boolean(recurrence));
       if (!end) continue;
       const updated = formatIcalDate(readString(data.updatedAt)) ?? start;
       const managedDto = recurrence ? eventDto(document.id, data, true) : null;

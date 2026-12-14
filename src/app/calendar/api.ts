@@ -280,12 +280,13 @@ function jsonRequest(method: "POST" | "PUT" | "PATCH", body: unknown): RequestIn
   };
 }
 
-function withPage(path: string, limit: number, cursor?: string | null, expandDays?: number): string {
+function withPage(path: string, limit: number, cursor?: string | null, expandDays?: number, fromDate?: string): string {
   const params = new URLSearchParams({
     limit: String(Math.min(150, Math.max(1, Math.trunc(limit)))),
   });
   if (cursor) params.set("cursor", cursor);
   if (expandDays) params.set("expandDays", String(Math.trunc(expandDays)));
+  if (fromDate) params.set("fromDate", fromDate);
   return `${path}?${params.toString()}`;
 }
 
@@ -293,12 +294,17 @@ export async function fetchPublicEvents(
   limit = 50,
   cursor?: string | null,
   expandDays?: number,
+  fromDate?: string,
+  signal?: AbortSignal,
 ): Promise<CalendarPageResult> {
   const payload = await requestJson<EventsPayload>(
-    withPage("/api/calendar/events", limit, cursor, expandDays),
+    withPage("/api/calendar/events", limit, cursor, expandDays, fromDate),
+    signal ? { signal } : undefined,
   );
   if (!Array.isArray(payload.events))
     throw new Error("Calendar response does not contain an event list.");
+  if (payload.nextCursor != null && (typeof payload.nextCursor !== "string" || !payload.nextCursor || payload.nextCursor === cursor))
+    throw new Error("Invalid calendar pagination.");
   return {
     events: payload.events.map(normalizeEvent),
     nextCursor:

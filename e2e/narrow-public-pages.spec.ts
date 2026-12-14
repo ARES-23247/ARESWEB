@@ -50,6 +50,31 @@ for (const fallback of [false, true]) {
     await expect(month).toHaveText(initial, { ignoreCase: true });
 
     await page.goto("/sponsors");
+    await page.getByRole("button", { name: /Printable Team & Sponsor Fact Sheet/i }).click();
+    const print = page.getByRole("button", { name: "Print Fact Sheet" });
+    await page.evaluate(() => { window.print = () => document.body.dataset.printed = "yes"; });
+    for (const width of [320, 375, 390]) {
+      await page.setViewportSize({ width, height: 800 });
+      await print.focus();
+      await expect(print).toBeFocused();
+      expect(await print.evaluate(async (button) => {
+        await document.fonts.ready;
+        const sheet = button.closest<HTMLElement>(".ares-print-sheet")!;
+        const bounds = sheet.getBoundingClientRect();
+        const rect = button.getBoundingClientRect();
+        const label = document.createRange();
+        label.selectNodeContents(button);
+        return sheet.scrollWidth <= sheet.clientWidth &&
+          rect.left >= bounds.left + 4 && rect.right <= bounds.right - 4 &&
+          [...label.getClientRects()].every(box => box.left >= rect.left && box.right <= rect.right);
+      })).toBe(true);
+    }
+    await print.press("Enter");
+    await expect(page.locator("body")).toHaveAttribute("data-printed", "yes");
+    await page.emulateMedia({ media: "print" });
+    await expect(print).toBeHidden();
+    await expect(page.locator(".ares-print-sheet")).toBeVisible();
+    await page.emulateMedia({ media: "screen" });
     const email = page.locator('#sponsor-form-section a[href^="mailto:"]');
     await expect(email).toBeVisible();
     for (const width of [320, 375]) {

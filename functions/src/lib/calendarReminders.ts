@@ -6,6 +6,7 @@ import { logger } from "./logger";
 import { escapeZulipMarkdown, sendZulipMessage } from "./zulip";
 import {
   CALENDAR_TIME_ZONE,
+  calendarInstant,
   calendarDateInTimeZone,
   type EventDocument,
   eventDto,
@@ -748,7 +749,7 @@ function parseAresDateStart(
     );
     return Number.isNaN(date.getTime()) ? null : { date, allDay: true };
   }
-  const parsed = new Date(value);
+  const parsed = new Date(calendarInstant(value));
   return Number.isNaN(parsed.getTime())
     ? null
     : { date: parsed, allDay: false };
@@ -935,8 +936,22 @@ export function formatPreEventReminder(
   const minutes = now
     ? Math.round((start.getTime() - now.getTime()) / MINUTE_MS)
     : leadTimeMinutes;
+  // Compare civil dates rather than elapsed hours, including short and long DST days.
+  const startDay = ymdInTimeZone(start);
+  const daysAhead = now
+    ? (Date.parse(startDay) - Date.parse(ymdInTimeZone(now))) / DAY_MS
+    : 1;
   const day =
-    now && ymdInTimeZone(start) === ymdInTimeZone(now) ? "Today" : "Tomorrow";
+    daysAhead === 0
+      ? "Today"
+      : daysAhead === 1
+        ? "Tomorrow"
+        : start.toLocaleDateString("en-US", {
+            timeZone: CALENDAR_TIME_ZONE,
+            weekday: "long",
+            month: "long",
+            day: "numeric",
+          });
   const heading =
     kind === "advance24h"
       ? `📅 **${day} on the ARES Calendar**`

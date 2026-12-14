@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Calendar as CalendarIcon, Download, Info, Pencil, Clock, MapPin, Plus } from "lucide-react";
+import { Calendar as CalendarIcon, Download, Pencil, Clock, MapPin, Plus } from "lucide-react";
 import type { TeamEvent } from "@/types/event";
 import { toPlainText } from "@/lib/contentFormatters";
 import { buildSingleEventIcsDataUrl, eventDetailHref } from "../calendarView";
@@ -7,6 +7,7 @@ import { buildSingleEventIcsDataUrl, eventDetailHref } from "../calendarView";
 interface SelectedEventPanelProps {
   selectedDate: Date;
   selectedDayEvents: TeamEvent[];
+  scheduleNotice?: string;
   canEdit: boolean;
   formatFullDate: (date: Date) => string;
   formatEventTime: (isoString: string) => string;
@@ -17,6 +18,7 @@ interface SelectedEventPanelProps {
 export function SelectedEventPanel({
   selectedDate,
   selectedDayEvents,
+  scheduleNotice,
   canEdit,
   formatFullDate,
   formatEventTime,
@@ -32,19 +34,16 @@ export function SelectedEventPanel({
         <h3 className="text-xl font-black text-white font-heading uppercase leading-tight mt-1">
           {formatFullDate(selectedDate)}
         </h3>
-        <p className="text-[10px] text-marble/60 font-mono mt-2 border-t border-white/5 pt-2">
-          {selectedDayEvents.length === 0
-            ? "No events or practices scheduled for this day."
-            : `Active Operational Targets: ${selectedDayEvents.length} Event${selectedDayEvents.length === 1 ? "" : "s"}`}
+        <p role="status" className="text-sm text-marble/80 mt-2 border-t border-white/5 pt-2">
+          {selectedDayEvents.length > 0 && (
+            <span className="block">{selectedDayEvents.length} event{selectedDayEvents.length === 1 ? "" : "s"}</span>
+          )}
+          {scheduleNotice ?? (selectedDayEvents.length === 0 ? "No events scheduled for this day." : null)}
         </p>
       </div>
 
       <div className="mt-6 space-y-3">
-        {selectedDayEvents.length === 0 ? (
-          <div className="p-4 bg-white/5 border border-white/5 text-center text-marble/70 text-xs font-bold uppercase tracking-wider ares-cut-sm flex items-center justify-center gap-2">
-            <Info size={12} className="text-ares-bronze" /> Ready for Booking
-          </div>
-        ) : (
+        {selectedDayEvents.length > 0 && (
           selectedDayEvents.map((event) => (
             <div
               key={event.id}
