@@ -24,7 +24,7 @@ export default function AccessibilityPage() {
             <span className="w-8 h-1 bg-ares-red"></span>
             <span className="text-marble font-mono text-sm tracking-widest uppercase">Digital Manifesto</span>
           </div>
-          <h1 className="text-4xl md:text-5xl font-extrabold tracking-tight mb-6 leading-tight uppercase font-heading">
+          <h1 className="text-2xl min-[440px]:text-4xl md:text-5xl [overflow-wrap:anywhere] font-extrabold tracking-tight mb-6 leading-tight uppercase font-heading">
             Accessibility <span className="bg-ares-red px-4 sm:px-6 py-1 pb-3 ares-cut-sm shadow-[0_10px_15px_-3px_rgba(0,0,0,0.4)] text-white font-bold inline-block mt-2">Statement</span>
           </h1>
           <p className="text-marble text-lg md:text-xl leading-relaxed">

@@ -140,6 +140,7 @@ export default function TournamentDetailPage() {
   const {
     data: scoutingBundle,
     isLoading: isScoutingLoading,
+    isError: scoutingFailed,
     refetch: refetchScouting,
   } = useQuery<TournamentScoutingBundle>({
     queryKey: ["tournament_scouting", id],
@@ -152,7 +153,7 @@ export default function TournamentDetailPage() {
     retry: false,
   });
 
-  const { data: pitState, refetch: refetchPitState } =
+  const { data: pitState, refetch: refetchPitState, isLoading: loadingPit, isError: pitFailed } =
     useQuery<TournamentPitState>({
     queryKey: ["tournament_pit_state", id],
     queryFn: async () => {
@@ -501,6 +502,8 @@ export default function TournamentDetailPage() {
 
             <TournamentScoutingSection tournament={tournament} />
             <TournamentPitCommand
+              loading={loadingPit}
+              loadFailed={pitFailed}
               tournament={tournament}
               userUid={user?.uid}
               matches={matches}
@@ -517,6 +520,7 @@ export default function TournamentDetailPage() {
               userUid={user?.uid}
               scoutingBundle={scoutingBundle}
               isLoading={isScoutingLoading}
+              loadFailed={scoutingFailed}
               onRefresh={() => void refetchScouting()}
               onSavePitState={async (next) => {
                 if (!id) return;

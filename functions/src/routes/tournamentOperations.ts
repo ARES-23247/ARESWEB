@@ -2,6 +2,7 @@ import { NextFunction, Response, Router } from "express";
 import { z } from "zod";
 import { adminDb } from "../lib/firebase-admin";
 import { fetchFtcScoutEventData } from "../lib/ftcScoutSync";
+import { readBoundedPages } from "../lib/boundedQuery";
 import { asyncHandler } from "../lib/utils";
 import {
   AuthenticatedRequest,
@@ -35,6 +36,7 @@ const savePicklistSchema = z
 
 const pitScoutingSchema = z
   .object({
+    expectedUpdatedAt: z.string().datetime({ offset: true }).nullable().optional(),
     teamNumber: z
       .string()
       .trim()
@@ -204,9 +206,14 @@ function standScoutingDto(id: string, data: Record<string, unknown>) {
 function computeTeamSummaries(
   standEntries: Array<ReturnType<typeof standScoutingDto>>,
 ) {
+  // Newest report first. Give each team/match the same weight regardless of scout count.
+  const seen = new Set<string>();
   const byTeam = new Map<string, Array<ReturnType<typeof standScoutingDto>>>();
   for (const entry of standEntries) {
-    if (!entry.teamNumber) continue;
+    const match = entry.matchNumber.trim().toUpperCase();
+    const key = entry.teamNumber + "/" + match;
+    if (!entry.teamNumber || !match || seen.has(key)) continue;
+    seen.add(key);
     const bucket = byTeam.get(entry.teamNumber) ?? [];
     bucket.push(entry);
     byTeam.set(entry.teamNumber, bucket);
@@ -312,30 +319,36 @@ export function registerTournamentOperationsRoutes(
       const tournamentId = requireRouteParam(req.params.id, "tournament ID");
       await getActiveTournament(tournamentId);
 
-      const [pitSnap, standSnap] = await Promise.all([
-        adminDb
-          .collection("tournament_pit_scouting")
-          .where("tournamentId", "==", tournamentId)
-          .limit(250)
-          .get(),
-        adminDb
-          .collection("tournament_stand_scouting")
-          .where("tournamentId", "==", tournamentId)
-          .limit(250)
-          .get(),
+      const [pitDocs, standDocs] = await Promise.all([
+        readBoundedPages(
+          adminDb
+            .collection("tournament_pit_scouting")
+            .where("tournamentId", "==", tournamentId),
+          250,
+        ),
+        readBoundedPages(
+          adminDb
+            .collection("tournament_stand_scouting")
+            .where("tournamentId", "==", tournamentId),
+          250,
+        ),
       ]);
 
-      const pitScouting = pitSnap.docs
+      const pitScouting = pitDocs
         .filter((d) => d.data().isDeleted !== 1)
         .map((d) => pitScoutingDto(d.id, d.data() as Record<string, unknown>))
         .sort((a, b) =>
           a.teamNumber.localeCompare(b.teamNumber, undefined, { numeric: true }),
         );
 
-      const standScouting = standSnap.docs
+      const standScouting = standDocs
         .filter((d) => d.data().isDeleted !== 1)
         .map((d) => standScoutingDto(d.id, d.data() as Record<string, unknown>))
-        .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
+        .sort(
+          (a, b) =>
+            (b.createdAt ?? "").localeCompare(a.createdAt ?? "") ||
+            a.id.localeCompare(b.id),
+        );
 
       res.json({
         success: true,
@@ -355,18 +368,38 @@ export function registerTournamentOperationsRoutes(
       await getActiveTournament(tournamentId);
       const input = req.body as z.infer<typeof pitScoutingSchema>;
       const scoutNickname = await resolveCallerNickname(req.user?.uid);
-      const timestamp = new Date().toISOString();
+      const { expectedUpdatedAt = null, ...fields } = input;
       const docId = `${tournamentId}_${input.teamNumber}`;
       const docRef = adminDb.collection("tournament_pit_scouting").doc(docId);
-      const record: Record<string, unknown> = {
-        tournamentId,
-        ...input,
-        scoutNickname,
-        authorUid: req.user?.uid ?? "",
-        isDeleted: 0,
-        updatedAt: timestamp,
-      };
-      await docRef.set(record, { merge: true });
+      const record = await adminDb.runTransaction(async (tx) => {
+        const snapshot = await tx.get(docRef);
+        const previous = snapshot.data();
+        const revision = readStr(previous?.updatedAt);
+        if (
+          previous?.isDeleted === 1 ||
+          revision !== expectedUpdatedAt ||
+          (snapshot.exists && !revision)
+        ) {
+          throw new ApiError(
+            409,
+            "This pit card changed. Refresh and review it before saving again.",
+            "PIT_CARD_CONFLICT",
+          );
+        }
+        const updatedAt = new Date(
+          Math.max(Date.now(), revision ? Date.parse(revision) + 1 : 0),
+        ).toISOString();
+        const next = {
+          tournamentId,
+          ...fields,
+          scoutNickname,
+          authorUid: req.user?.uid ?? "",
+          isDeleted: 0,
+          updatedAt,
+        };
+        tx.set(docRef, next, { merge: true });
+        return { ...previous, ...next };
+      });
       res.json({
         success: true,
         entry: pitScoutingDto(docId, record),

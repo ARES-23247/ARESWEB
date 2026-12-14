@@ -106,7 +106,7 @@ export default function LearningLibraryLanding({ documents, library, banner, pro
         <p className="font-heading text-xs font-bold uppercase tracking-[0.24em] text-ares-gold">
           {library === "academy" ? "Learn across disciplines" : "Versioned engineering reference"}
         </p>
-        <h1 className="mt-3 font-heading text-4xl font-black uppercase tracking-tight text-white sm:text-5xl">
+        <h1 className="mt-3 font-heading text-2xl min-[440px]:text-4xl [overflow-wrap:anywhere] font-black uppercase tracking-tight text-white sm:text-5xl">
           {library === "academy" ? "ARES Academy" : "ARESLib Documentation"}
         </h1>
         <p className="mt-4 max-w-3xl text-base leading-7 text-marble/75">

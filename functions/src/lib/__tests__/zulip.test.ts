@@ -69,6 +69,23 @@ describe("Zulip Integration Library", () => {
       );
     });
 
+    it.each([
+      [429, "retryable"],
+      [403, "rejected"],
+      [408, "unknown"],
+      [503, "unknown"],
+    ])("classifies the delivery outcome of an HTTP %i response", async (status, expected) => {
+      vi.stubEnv("ZULIP_BOT_EMAIL", "test@example.invalid");
+      vi.stubEnv("ZULIP_API_KEY", "test-fixture-only");
+      const request = vi.fn().mockResolvedValue({ ok: false, status });
+      vi.stubGlobal("fetch", request);
+      const failed = vi.fn();
+      expect(await sendZulipMessage("general", "Testing", "Test", failed)).toBe(false);
+      expect(request).toHaveBeenCalledOnce();
+      expect(failed).toHaveBeenCalledWith(expected);
+      vi.unstubAllEnvs();
+    });
+
     it("should return false if response is not ok", async () => {
       process.env.ZULIP_BOT_EMAIL = "bot@team.org";
       process.env.ZULIP_API_KEY = "super-secret-api-key";

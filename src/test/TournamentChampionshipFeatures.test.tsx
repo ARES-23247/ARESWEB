@@ -81,6 +81,118 @@ describe("Championship Phase 1 Tournament Components", () => {
     },
   ];
 
+  it("distinguishes missing, stale, and empty scouting and includes pit-only teams", () => {
+    const onRefresh = vi.fn();
+    const props = {
+      tournamentId: "t1",
+      userUid: "u",
+      isLoading: false,
+      onRefresh,
+    };
+    const view = render(
+      <TournamentScoutingHub
+        {...props}
+        loadFailed
+        scoutingBundle={undefined}
+      />,
+    );
+    fireEvent.click(screen.getByText(/Rollup/));
+    expect(screen.queryByText(/No student scouting/)).toBeNull();
+    fireEvent.click(screen.getByText("Retry scouting"));
+    expect(onRefresh).toHaveBeenCalledOnce();
+    const empty = { pitScouting: [], standScouting: [], teamSummaries: [] };
+    view.rerender(<TournamentScoutingHub {...props} scoutingBundle={empty} />);
+    expect(screen.getByText(/No student scouting/)).toBeInTheDocument();
+    const pitScouting = ["11", "22"].map((teamNumber) => ({
+      teamNumber,
+      id: teamNumber,
+      tournamentId: "t1",
+      drivetrain: "Test",
+      canClearBarrierOrTrench: false,
+      scoutNickname: "Test",
+    }));
+    const teamSummaries = ["22", "33"].map((teamNumber) => ({
+      teamNumber,
+      matchesScouted: 1,
+      avgAutoScore: 5,
+      avgTeleopCycles: 4,
+      highEndgameRate: 100,
+      disconnectRate: 0,
+    }));
+    view.rerender(
+      <TournamentScoutingHub
+        {...props}
+        loadFailed
+        scoutingBundle={{ ...empty, pitScouting, teamSummaries }}
+      />,
+    );
+    expect(screen.getByText(/previously loaded/)).toBeInTheDocument();
+    expect(screen.getByText(/Rollup \(3\)/)).toBeInTheDocument();
+    for (const number of ["11", "22", "33"])
+      expect(screen.getByText("#" + number)).toBeInTheDocument();
+    expect(screen.getByText("#11").closest("tr")).toHaveTextContent("—");
+  });
+
+  it("offers a review or discard choice when an offline draft conflicts", () => {
+    const local = {
+      teamNumber: "11",
+      drivetrain: "Mecanum",
+      canClearBarrierOrTrench: false,
+      notes: "Unsynced observations",
+    };
+    enqueueTournamentMutation(
+      { tournamentId: "t1", kind: "pit_scouting", payload: local },
+      "u",
+    );
+    const server = {
+      ...local,
+      id: "card",
+      tournamentId: "t1",
+      scoutNickname: "Test",
+      notes: "Saved observations",
+      updatedAt: "2026-12-09T14:00:00Z",
+    };
+    render(
+      <TournamentScoutingHub
+        tournamentId="t1"
+        userUid="u"
+        isLoading={false}
+        onRefresh={vi.fn()}
+        scoutingBundle={{
+          pitScouting: [server],
+          standScouting: [],
+          teamSummaries: [],
+        }}
+      />,
+    );
+    expect(screen.getByText(/Saved observations/)).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Review local draft"));
+    expect(
+      screen.getByDisplayValue("Unsynced observations"),
+    ).toBeInTheDocument();
+    expect(listTournamentOutbox("t1", "u")).toHaveLength(1);
+    fireEvent.click(screen.getByText(/Keep server card/));
+    expect(listTournamentOutbox("t1", "u")).toHaveLength(0);
+  });
+
+  it("hides unverified pit defaults until retry succeeds", () => {
+    const retry = vi.fn();
+    render(
+      <TournamentPitCommand
+        tournament={sampleTournament}
+        userUid="pit-test"
+        matches={sampleMatches}
+        pitState={undefined}
+        loadFailed
+        onRefreshPitState={retry}
+        onSavePitState={vi.fn()}
+      />,
+    );
+    expect(screen.queryByText(/No charged pack/)).toBeNull();
+    fireEvent.click(screen.getByText("Retry pit data"));
+    expect(retry).toHaveBeenCalledOnce();
+  });
+
   beforeEach(() => {
     window.localStorage.clear();
     vi.clearAllMocks();

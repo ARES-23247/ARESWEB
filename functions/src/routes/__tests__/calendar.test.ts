@@ -1813,15 +1813,35 @@ describe("calendar recurrence", () => {
     );
   });
 
+  it("resumes before the first complete series that cannot fit", async () => {
+    const docs = Array.from({ length: 14 }, (_, i) =>
+      recurringDocument("parent-" + i),
+    );
+    collectionRef.get
+      .mockResolvedValueOnce({ docs })
+      .mockResolvedValueOnce({ docs: docs.slice(10) });
+    req.query = { expandDays: "190", limit: "50" };
+    await handler("/events", "get")(req, res, next);
+    const first = res.json.mock.calls[0][0];
+    expect(first.nextCursor).toBe("parent-9");
+    expect(first.events).toHaveLength(280);
+    documentRef.get.mockResolvedValueOnce({ ...docs[9], exists: true });
+    req.query = { expandDays: "190", limit: "50", cursor: first.nextCursor };
+    await handler("/events", "get")(req, res, next);
+    const second = res.json.mock.calls[1][0];
+    expect(second.nextCursor).toBeNull();
+    expect(
+      new Set([...first.events, ...second.events].map((row) => row.id)).size,
+    ).toBe(392);
+  });
+
   it("extends occurrence visibility with the bounded expandDays window", async () => {
     collectionRef.get.mockResolvedValue({ docs: [recurringDocument()] });
     req.query = { expandDays: "190" };
     await handler("/events", "get")(req, res, next);
     const payload = res.json.mock.calls[0][0];
-    // 190 days of a weekly event offers ~27 candidate days; the hard per-event
-    // cap of 26 bounds the expansion.
-    expect(payload.events.length).toBeGreaterThanOrEqual(20);
-    expect(payload.events.length).toBeLessThanOrEqual(26);
+    expect(payload.events).toHaveLength(28);
+    expect(payload.nextCursor).toBeNull();
     req.query = { expandDays: "5000" };
     await handler("/events", "get")(req, res, next);
     expect(collectionRef.get).toHaveBeenCalledTimes(2);
@@ -2275,6 +2295,29 @@ describe("calendar recurrence", () => {
     });
   });
 
+  it("keeps a floating series on local time and includes a current event past 200 historical rows", async () => {
+    const first = eventDocument("first", {
+      dateStart: "2020-01-06T18:00",
+      dateEnd: null,
+      recurrence: { frequency: "weekly", interval: 1, byDay: ["MO"] },
+    });
+    const past = Array.from({ length: 200 }, (_, i) =>
+      eventDocument("past-" + i, { dateStart: "2021-12-01T15:00:00Z" }),
+    );
+    const current = eventDocument("latest", {
+      dateStart: "2027-01-01T14:00:00Z",
+    });
+    collectionRef.get
+      .mockResolvedValueOnce({ docs: [first, ...past] })
+      .mockResolvedValueOnce({ docs: [past[199], current] });
+    await handler("/feed", "get")(req, res, next);
+    const feed = res.send.mock.calls[0][0];
+    expect(feed).toContain("BEGIN:VTIMEZONE");
+    expect(feed).toContain("DTSTART;TZID=America/New_York:20200106T180000");
+    expect(feed).toContain("DTEND;TZID=America/New_York:20200106T200000");
+    expect(feed).toContain("UID:latest@aresfirst.org");
+  });
+
   it("emits RRULE and EXDATE lines for recurring events in the feed", async () => {
     const thursday = eventDocument("weekly-1", {
       dateStart: "2026-08-20T18:00:00.000Z",
@@ -2296,9 +2339,9 @@ describe("calendar recurrence", () => {
     await handler("/feed", "get")(req, res, next);
     const body = res.send.mock.calls[0][0] as string;
     expect(body).toContain(
-      "RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=TH;UNTIL=20261231T235959Z",
+      "RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=TH;WKST=SU;UNTIL=20270101T045959Z",
     );
-    expect(body).toContain("EXDATE:20260903T180000Z,20261112T190000Z");
+    expect(body).toContain("EXDATE;TZID=America/New_York:20260903T140000,20261112T140000");
     expect(body).toContain("UID:weekly-1@aresfirst.org");
   });
 
@@ -2347,15 +2390,15 @@ describe("calendar recurrence", () => {
     await handler("/feed", "get")(req, res, next);
 
     const body = res.send.mock.calls[0][0] as string;
-    expect(body).toContain("RECURRENCE-ID:20260903T180000Z");
-    expect(body).toContain("DTSTART:20260903T190000Z");
+    expect(body).toContain("RECURRENCE-ID;TZID=America/New_York:20260903T140000");
+    expect(body).toContain("DTSTART;TZID=America/New_York:20260903T150000");
     expect(body).toContain("SUMMARY:Scrimmage Practice");
     expect(body).toContain("DESCRIPTION:Public update");
     expect(body).not.toContain("private recurrence notes");
     expect(body).not.toContain("Private home address");
     expect(body).toContain("LOCATION:Team Library\\, 123 Public Street");
-    expect(body.indexOf("RECURRENCE-ID:20260903T180000Z")).toBeLessThan(
-      body.indexOf("RECURRENCE-ID:20260910T180000Z"),
+    expect(body.indexOf("RECURRENCE-ID;TZID=America/New_York:20260903T140000")).toBeLessThan(
+      body.indexOf("RECURRENCE-ID;TZID=America/New_York:20260910T140000"),
     );
   });
 });

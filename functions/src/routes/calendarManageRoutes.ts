@@ -71,11 +71,18 @@ router.get(
     const snapshot = await query.limit(limitValue + 1).get();
     const hasMore = snapshot.docs.length > limitValue;
     const pageDocuments = snapshot.docs.slice(0, limitValue);
-    const { events } = await renderEventPage(pageDocuments, true, occurrenceWindowDays(req.query.expandDays));
+    const { events, consumed } = await renderEventPage(
+      pageDocuments,
+      true,
+      occurrenceWindowDays(req.query.expandDays),
+    );
     res.json({
       success: true,
       events,
-      nextCursor: hasMore ? (pageDocuments.at(-1)?.id ?? null) : null,
+      nextCursor:
+        hasMore || consumed < pageDocuments.length
+          ? (pageDocuments[consumed - 1]?.id ?? null)
+          : null,
     });
   }),
 );

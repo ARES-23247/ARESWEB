@@ -131,6 +131,7 @@ export interface PitScoutingEntry {
 }
 
 export interface PitScoutingWriteInput {
+  expectedUpdatedAt?: string | null;
   teamNumber: string;
   teamName?: string;
   drivetrain: string;

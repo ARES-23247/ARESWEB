@@ -49,11 +49,6 @@ export function occurrenceWindowDays(requested: unknown): number {
   return Math.min(OCCURRENCE_WINDOW_MAX_DAYS, Math.max(OCCURRENCE_WINDOW_DAYS, parsed));
 }
 
-function perEventCap(windowDays: number): number {
-  // Roughly one session per weekday per week inside the window, bounded.
-  return Math.min(26, Math.ceil(windowDays / 7) * 2);
-}
-
 function todayYmd(): string {
   return new Date().toISOString().slice(0, 10);
 }
@@ -197,7 +192,7 @@ export async function renderEventPage(
   const recurringIds = documents
     .filter((_, index) => readRecurrence(resolvedData[index].recurrence))
     .map((document) => document.id);
-  if (recurringIds.length === 0) return { events: dtos };
+  if (recurringIds.length === 0) return { events: dtos, consumed: documents.length };
 
   const fromDate = todayYmd();
   const toDate = futureYmd(windowDays);
@@ -208,25 +203,30 @@ export async function renderEventPage(
     OCCURRENCE_EXCEPTION_QUERY_MAX,
     includeLifecycle,
   );
-  const cap = perEventCap(windowDays);
+  let consumed = 0;
   const expanded: ReturnType<typeof eventDto>[] = [];
   for (const [index, dto] of dtos.entries()) {
+    if (expanded.length >= OCCURRENCE_PAGE_MAX) break;
     const data = resolvedData[index];
     if (!readRecurrence(data.recurrence)) {
+      consumed++;
       expanded.push(dto);
       continue;
     }
-    if (expanded.length >= OCCURRENCE_PAGE_MAX) break;
     const occurrences = expandEventOccurrences(dto, data, {
       fromDate,
       toDate,
       cancelledDates: occurrenceStates.get(dto.id)?.cancelledDates,
       occurrenceOverrides: occurrenceStates.get(dto.id)?.overrides,
-      maxPerEvent: Math.min(cap, OCCURRENCE_PAGE_MAX - expanded.length),
+      maxPerEvent: windowDays + 1,
     });
-    expanded.push(...(occurrences.length > 0 ? occurrences : []));
+    // The inclusive window fits a full series. Never advance the parent
+    // cursor past a series that only partially fits on this page.
+    if (expanded.length + occurrences.length > OCCURRENCE_PAGE_MAX) break;
+    expanded.push(...occurrences);
+    consumed++;
   }
-  return { events: expanded };
+  return { events: expanded, consumed };
 }
 
 export function ensureCalendarPublisher(req: AuthenticatedRequest, _res: Response, next: NextFunction) {

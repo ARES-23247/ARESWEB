@@ -1,4 +1,5 @@
 import express from "express";
+import { readBoundedPages } from "../lib/boundedQuery";
 import rateLimit from "express-rate-limit";
 import { adminDb, adminStorage } from "../lib/firebase-admin";
 import {
@@ -91,9 +92,12 @@ function getTierPriority(tier: string): number {
 
 // GET /api/sponsors - Fetch active sponsors (public)
 router.get("/", asyncHandler(async (req, res) => {
-  const snapshot = await adminDb.collection("sponsors").where("isActive", "==", true).limit(100).get();
+  const documents = await readBoundedPages(
+    adminDb.collection("sponsors").where("isActive", "==", true),
+    100,
+  );
   
-  const sponsors = snapshot.docs
+  const sponsors = documents
     .map((doc) => ({ id: doc.id, data: doc.data() as SponsorDocument }))
     .filter(({ data }) => data.isDeleted !== 1)
     .map(({ id, data }) => toSponsorDto(id, data, false));

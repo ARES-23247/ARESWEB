@@ -174,7 +174,11 @@ export default function ZulipCalendarRemindersPanel() {
       setNotice({
         type: "success",
         text: payload.config.enabled
-          ? "Calendar reminders saved and active."
+          ? !payload.zulipConfigured ||
+            payload.preview.aresCalendarError ||
+            payload.preview.googleCalendarError
+            ? "Settings saved. Check calendar sources and Zulip configuration before relying on reminders."
+            : "Calendar reminders saved and active."
           : "Calendar reminder settings saved (currently paused).",
       });
     } catch (error) {
@@ -527,14 +531,24 @@ export default function ZulipCalendarRemindersPanel() {
               <Bell aria-hidden="true" size={15} className="text-ares-gold" />
               Next 7 days preview
             </h3>
-            {data?.preview && (
-              <span className="text-[11px] font-bold text-marble/70">
-                {data.preview.events.length}{" "}
-                {data.preview.events.length === 1 ? "event" : "events"}
-              </span>
-            )}
+            {data?.preview &&
+              !data.preview.aresCalendarError &&
+              !data.preview.googleCalendarError && (
+                <span className="text-[11px] font-bold text-marble/70">
+                  {data.preview.events.length}{" "}
+                  {data.preview.events.length === 1 ? "event" : "events"}
+                </span>
+              )}
           </div>
 
+          {data &&
+            data.preview.events.length > 0 &&
+            (data.preview.googleCalendarError ||
+              data.preview.aresCalendarError) && (
+              <p role="status">
+                Partial schedule. Some sources are unavailable.
+              </p>
+            )}
           {data?.preview.googleCalendarError && (
             <p
               role="alert"
@@ -582,6 +596,12 @@ export default function ZulipCalendarRemindersPanel() {
                 </li>
               ))}
             </ul>
+          ) : !data ||
+            data.preview.aresCalendarError ||
+            data.preview.googleCalendarError ? (
+            <p className="text-xs text-marble/75">
+              The complete schedule is unavailable.
+            </p>
           ) : (
             <p className="text-xs text-marble/75">
               No upcoming events found in the next 7 days for the selected

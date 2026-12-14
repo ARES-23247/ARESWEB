@@ -152,6 +152,32 @@ describe("Phase 4 — Public Judge, Sponsor & Partner Showcase", () => {
     expect(screen.queryByText("WV State Championship")).not.toBeInTheDocument();
   });
 
+  it("prints complete paginated impact while unavailable partner counts stay unknown", async () => {
+    const log = { hours: 2, peopleReached: 3 };
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("cursor=next"))
+        return jsonRes({ logs: [log], hasMore: false });
+      if (url.startsWith("/api/outreach"))
+        return jsonRes({
+          logs: Array(100).fill(log),
+          hasMore: true,
+          nextCursor: "next",
+        });
+      return jsonRes({ seasons: [], awards: [] });
+    });
+    render(<SponsorFactSheetSection publishedPartnerCount={null} />);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /Printable Team & Sponsor Fact Sheet/i,
+      }),
+    );
+    expect(await screen.findByText("Unavailable")).toBeInTheDocument();
+    expect(screen.getByText("101")).toBeInTheDocument();
+    expect(screen.getByText("303")).toBeInTheDocument();
+    expect(screen.queryByText(/100% of team contributions/)).toBeNull();
+  });
+
   it("loads live verified outreach, season, and award stats into SponsorFactSheetSection with QR SVG", async () => {
     fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input);

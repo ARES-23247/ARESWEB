@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import {
   clearSupersededOutboxMutations,
+  writePitCardInOrder,
   enqueueTournamentMutation,
   flushTournamentOutbox,
   generateOutboxId,
@@ -35,6 +36,7 @@ interface TournamentScoutingHubProps {
   userUid?: string | null;
   scoutingBundle: TournamentScoutingBundle | undefined;
   isLoading: boolean;
+  loadFailed?: boolean;
   onRefresh: () => void;
   onSavePitState?: (next: PitStateOutboxPayload) => Promise<void>;
 }
@@ -44,6 +46,7 @@ export function TournamentScoutingHub({
   userUid,
   scoutingBundle,
   isLoading,
+  loadFailed,
   onRefresh,
   onSavePitState,
 }: TournamentScoutingHubProps) {
@@ -95,6 +98,11 @@ export function TournamentScoutingHub({
         userUid,
       );
       setOutbox(result.remaining);
+      if (
+        !result.flushed &&
+        result.remaining.some((item) => item.kind === "pit_scouting")
+      )
+        onRefresh();
       if (result.authExpired) {
         setStatusBanner(
           "Your sign-in session expired. Sign in again to upload queued offline scouting reports.",
@@ -230,6 +238,10 @@ export function TournamentScoutingHub({
 
     const payload = {
       teamNumber: trimmedTeam,
+      expectedUpdatedAt:
+        scoutingBundle?.pitScouting.find(
+          (card) => card.teamNumber === trimmedTeam,
+        )?.updatedAt ?? null,
       teamName: pitTeamName.trim() || undefined,
       drivetrain: drivetrain.trim(),
       canClearBarrierOrTrench: canClearBarrier,
@@ -241,7 +253,7 @@ export function TournamentScoutingHub({
     };
 
     try {
-      await submitPitScouting(tournamentId, payload);
+      await writePitCardInOrder(tournamentId, userUid, payload, submitPitScouting);
       const remaining = clearSupersededOutboxMutations(
         tournamentId,
         (m) => m.kind === "pit_scouting" && m.payload.teamNumber === trimmedTeam,
@@ -252,6 +264,7 @@ export function TournamentScoutingHub({
       onRefresh();
     } catch (err) {
       if (isPermanentOutboxError(err)) {
+        onRefresh();
         setStatusBanner(
           `Pit card not saved: ${err instanceof Error ? err.message : "Server rejected submission."}`,
         );
@@ -294,6 +307,10 @@ export function TournamentScoutingHub({
   const summaries = scoutingBundle?.teamSummaries ?? [];
   const pitEntries = scoutingBundle?.pitScouting ?? [];
   const standEntries = scoutingBundle?.standScouting ?? [];
+  const summariesByTeam = new Map(summaries.map(entry => [entry.teamNumber, entry]));
+  const pitByTeam = new Map(pitEntries.map(entry => [entry.teamNumber, entry]));
+  const teams = [...new Set([...summariesByTeam.keys(), ...pitByTeam.keys()])]
+    .sort((a,b) => a.localeCompare(b, undefined, { numeric: true }));
 
   return (
     <section
@@ -321,7 +338,11 @@ export function TournamentScoutingHub({
         <div className="flex flex-wrap items-center gap-2">
           {outbox.length > 0 && (
             <div className="flex items-center gap-2 rounded-lg border border-ares-gold/40 bg-ares-gold/10 px-3 py-1.5">
-              <CloudOff size={13} className="text-ares-gold" aria-hidden="true" />
+              <CloudOff
+                size={13}
+                className="text-ares-gold"
+                aria-hidden="true"
+              />
               <span className="text-[10px] font-black uppercase tracking-wider text-ares-gold">
                 {outbox.length} queued offline
               </span>
@@ -345,7 +366,7 @@ export function TournamentScoutingHub({
               [
                 ["stand", "Stand Match"],
                 ["pit", "Pit Robot"],
-                ["rollup", `Rollup (${summaries.length})`],
+                ["rollup", `Rollup (${teams.length})`],
               ] as const
             ).map(([key, label]) => (
               <button
@@ -367,6 +388,62 @@ export function TournamentScoutingHub({
         </div>
       </div>
 
+      {outbox.map((item) => {
+        if (item.kind !== "pit_scouting") return null;
+        const local = item.payload;
+        const current = pitByTeam.get(local.teamNumber);
+        if (!current || current.updatedAt === local.expectedUpdatedAt)
+          return null;
+        return (
+          <div
+            key={item.id}
+            role="alert"
+            className="my-3 space-y-2 rounded border border-ares-gold/40 p-3 text-sm"
+          >
+            <p>
+              Team #{local.teamNumber} has a newer server card. Your local draft
+              is still queued. Compare the cards before saving.
+            </p>
+            <p>
+              Server card · {current.drivetrain} · {current.notes}
+            </p>
+            <button
+              type="button"
+              className="underline"
+              onClick={() => {
+                setActiveTab("pit");
+                setPitTeam(local.teamNumber);
+                setPitTeamName(local.teamName ?? "");
+                setDrivetrain(local.drivetrain);
+                setCanClearBarrier(local.canClearBarrierOrTrench);
+                setPreferredStart(local.preferredStartZone ?? "");
+                setAutoSummary(local.autoSummary ?? "");
+                setTeleopStrengths(local.teleopStrengths ?? "");
+                setEndgameCap(local.endgameCapability ?? "");
+                setPitNotes(local.notes ?? "");
+              }}
+            >
+              Review local draft
+            </button>
+            <button
+              type="button"
+              className="ml-4 underline"
+              onClick={() => {
+                setOutbox(
+                  clearSupersededOutboxMutations(
+                    tournamentId,
+                    (other) =>
+                      other.id === item.id && other.queuedAt === item.queuedAt,
+                    userUid,
+                  ),
+                );
+              }}
+            >
+              Keep server card and discard local draft
+            </button>
+          </div>
+        );
+      })}
       {statusBanner && (
         <div
           role="status"
@@ -708,7 +785,17 @@ export function TournamentScoutingHub({
         </form>
       )}
 
-      {activeTab === "rollup" && (
+      {loadFailed && (
+        <div role="alert">
+          Unable to load scouting reports.{" "}
+          {scoutingBundle && "Showing previously loaded records. "}
+          Offline outbox items are local to this device.{" "}
+          <button type="button" className="underline" onClick={onRefresh}>
+            Retry scouting
+          </button>
+        </div>
+      )}
+      {activeTab === "rollup" && (scoutingBundle || isLoading) && (
         <div className="space-y-5">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wider text-marble/70">
@@ -725,13 +812,17 @@ export function TournamentScoutingHub({
             </button>
           </div>
 
-          {summaries.length === 0 && pitEntries.length === 0 ? (
+          {isLoading ? null : teams.length === 0 ? (
             <p className="rounded-xl border border-white/10 bg-black/30 p-4 text-xs text-marble/60">
               No student scouting entries recorded for this tournament yet.
             </p>
           ) : (
             <div className="overflow-x-auto rounded-xl border border-white/10 bg-black/35">
               <table className="w-full text-left text-xs">
+                <caption>
+                  Match statistics use the latest report for each team and
+                  match.
+                </caption>
                 <thead>
                   <tr className="border-b border-white/10 bg-white/5 text-[10px] font-black uppercase tracking-wider text-marble/60">
                     <th className="px-3 py-2">Team</th>
@@ -744,35 +835,34 @@ export function TournamentScoutingHub({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5">
-                  {summaries.map((summary) => {
-                    const pit = pitEntries.find(
-                      (p) => p.teamNumber === summary.teamNumber,
-                    );
+                  {teams.map((teamNumber) => {
+                    const summary = summariesByTeam.get(teamNumber);
+                    const pit = pitByTeam.get(teamNumber);
                     return (
-                      <tr key={summary.teamNumber} className="text-marble/85">
+                      <tr key={teamNumber} className="text-marble/85">
                         <td className="px-3 py-2 font-mono font-bold text-white">
-                          #{summary.teamNumber}
+                          #{teamNumber}
                         </td>
                         <td className="px-3 py-2 font-mono">
-                          {summary.matchesScouted}
+                          {summary?.matchesScouted ?? 0}
                         </td>
                         <td className="px-3 py-2 font-mono text-ares-gold">
-                          {summary.avgAutoScore}
+                          {summary?.avgAutoScore ?? "—"}
                         </td>
                         <td className="px-3 py-2 font-mono">
-                          {summary.avgTeleopCycles}
+                          {summary?.avgTeleopCycles ?? "—"}
                         </td>
                         <td className="px-3 py-2 font-mono">
-                          {summary.highEndgameRate}%
+                          {summary ? `${summary.highEndgameRate}%` : "—"}
                         </td>
                         <td
                           className={`px-3 py-2 font-mono ${
-                            summary.disconnectRate > 0
+                            summary && summary.disconnectRate > 0
                               ? "text-ares-red-light font-bold"
                               : "text-ares-success"
                           }`}
                         >
-                          {summary.disconnectRate}%
+                          {summary ? `${summary.disconnectRate}%` : "—"}
                         </td>
                         <td className="px-3 py-2 text-marble/70">
                           {pit

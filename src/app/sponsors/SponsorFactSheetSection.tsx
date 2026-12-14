@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import { AlertCircle, FileText, Printer } from "lucide-react";
+import { loadOutreachMetrics, publishedCount } from "@/lib/publicImpact";
 import { siteConfig } from "@/lib/site-config";
 import { encodeQrMatrix, qrMatrixToSvgPath } from "@/lib/qrSvg";
 
 interface SponsorFactSheetSectionProps {
-  publishedPartnerCount: number;
+  publishedPartnerCount: number | null;
 }
 
 interface LiveImpactSummary {
@@ -40,41 +41,19 @@ export default function SponsorFactSheetSection({
     setLoading(true);
     setError(null);
     try {
-      const [outreachRes, seasonsRes, awardsRes] = await Promise.all([
-        fetch("/api/outreach?limit=100"),
-        fetch("/api/seasons"),
-        fetch("/api/awards"),
+      const [logs, publishedSeasons, publishedAwards] = await Promise.all([
+        loadOutreachMetrics(100),
+        publishedCount("seasons"),
+        publishedCount("awards"),
       ]);
-      if (!outreachRes.ok || !seasonsRes.ok || !awardsRes.ok) {
-        throw new Error("Unable to load live public impact records.");
-      }
-      const outreachJson = (await outreachRes.json()) as {
-        logs?: Array<{ hours?: number; peopleReached?: number }>;
-      };
-      const seasonsJson = (await seasonsRes.json()) as { seasons?: unknown[] };
-      const awardsJson = (await awardsRes.json()) as { awards?: unknown[] };
-
-      const logs = Array.isArray(outreachJson.logs) ? outreachJson.logs : [];
-      const outreachHours = logs.reduce(
-        (acc, item) => acc + (typeof item.hours === "number" ? item.hours : 0),
-        0,
-      );
-      const peopleReached = logs.reduce(
-        (acc, item) =>
-          acc + (typeof item.peopleReached === "number" ? item.peopleReached : 0),
-        0,
-      );
-
+      const outreachHours = logs.reduce((sum, log) => sum + log.hours, 0);
+      const peopleReached = logs.reduce((sum, log) => sum + log.peopleReached, 0);
       setImpact({
         outreachEvents: logs.length,
         outreachHours: Math.round(outreachHours * 10) / 10,
         peopleReached,
-        publishedSeasons: Array.isArray(seasonsJson.seasons)
-          ? seasonsJson.seasons.length
-          : 0,
-        publishedAwards: Array.isArray(awardsJson.awards)
-          ? awardsJson.awards.length
-          : 0,
+        publishedSeasons,
+        publishedAwards,
       });
     } catch (err) {
       setError(
@@ -171,7 +150,7 @@ export default function SponsorFactSheetSection({
                     Published Partners
                   </span>
                   <span className="mt-1 block font-heading text-xl font-black text-white print:text-black">
-                    {publishedPartnerCount}
+                    {publishedPartnerCount ?? "Unavailable"}
                   </span>
                 </div>
                 <div className="rounded-xl border border-white/10 bg-white/5 p-3.5 print:border-black/25">
@@ -216,9 +195,8 @@ export default function SponsorFactSheetSection({
                 Where Sponsor Support Goes
               </h3>
               <p>
-                100% of team contributions fund CNC/3D-printed robot hardware, REV &amp; goBILDA
-                control electronics, tournament registration fees, and free West Virginia youth
-                STEM outreach workshops. Public ledger available at{" "}
+                Sponsor support can help cover robot hardware, electronics, tournament registration,
+                and youth STEM workshops. View the public ledger at{" "}
                 <span className="font-mono font-bold">aresfirst.org/finance</span>.
               </p>
             </div>

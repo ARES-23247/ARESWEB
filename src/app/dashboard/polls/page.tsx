@@ -99,7 +99,45 @@ export default function DashboardPollsPage() {
     role === "admin" || role === "coach" || role === "mentor";
   const canPostAnnouncements = role === "admin" || role === "coach";
 
-  const [polls, setPolls] = useState<PollDto[]>([]);
+  const [loaded, setPolls] = useState<PollDto[]>([]);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    const next = Math.min(
+      ...loaded
+        .filter(
+          (poll) =>
+            poll.status === "open" &&
+            poll.closesAt &&
+            Date.parse(poll.closesAt) > now,
+        )
+        .map((poll) => Date.parse(poll.closesAt!)),
+    );
+    const timer = Number.isFinite(next)
+      ? window.setTimeout(
+          tick,
+          Math.min(2147483647, Math.max(0, next - Date.now())),
+        )
+      : undefined;
+    document.addEventListener("visibilitychange", tick);
+    window.addEventListener("pageshow", tick);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", tick);
+      window.removeEventListener("pageshow", tick);
+    };
+  }, [loaded, now]);
+  useEffect(() => {
+    const target = window.location.hash.slice(1);
+    if (target.startsWith("poll-"))
+      document.getElementById(target)?.scrollIntoView?.({ block: "center" });
+  }, [loaded]);
+  const polls = loaded.map((poll) =>
+    poll.closesAt && Date.parse(poll.closesAt) <= now
+      ? { ...poll, status: "closed" as const, isExpired: true }
+      : poll,
+  );
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<FilterTab>("open");
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -152,7 +190,10 @@ export default function DashboardPollsPage() {
           throw await responseError(response, "Could not load team polls.");
         }
         const payload = (await response.json()) as { polls?: PollDto[] };
-        const loadedPolls = Array.isArray(payload.polls) ? payload.polls : [];
+        if (!Array.isArray(payload.polls)) throw new Error("Invalid poll list.");
+        const loadedPolls = payload.polls;
+        setNow(Date.now());
+        setLoadFailed(false);
         setPolls(loadedPolls);
         const drafts: Record<string, string[]> = {};
         for (const poll of loadedPolls) {
@@ -162,6 +203,7 @@ export default function DashboardPollsPage() {
         }
         setMultiDrafts(drafts);
       } catch (error) {
+        setLoadFailed(true);
         setNotice({
           type: "error",
           text:
@@ -316,6 +358,7 @@ export default function DashboardPollsPage() {
         },
       );
       if (!response.ok) {
+        if (response.status === 409) void loadPolls(includeArchived);
         throw await responseError(response, "Could not save your vote.");
       }
       const payload = (await response.json()) as { poll: PollDto };
@@ -468,6 +511,7 @@ export default function DashboardPollsPage() {
         },
       );
       if (!response.ok) {
+        if (response.status === 409) void loadPolls(includeArchived);
         throw await responseError(
           response,
           "Could not cross-post poll to Zulip.",
@@ -486,7 +530,7 @@ export default function DashboardPollsPage() {
       setCrossPostModalPollId(null);
       setNotice({
         type: "success",
-        text: `Cross-posted interactive Zulip /poll to #${payload.zulipCrossPost.stream} > ${payload.zulipCrossPost.topic}.`,
+        text: `Shared poll in Zulip #${payload.zulipCrossPost.stream} > ${payload.zulipCrossPost.topic}.`,
       });
     } catch (error) {
       setNotice({
@@ -561,12 +605,9 @@ export default function DashboardPollsPage() {
               Team Polls
             </h1>
             <p className="max-w-2xl text-sm text-marble/80">
-              Vote on build times, robot design choices, and team logistics — or
-              cross-post polls directly to Zulip as interactive{" "}
-              <code className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-xs text-ares-gold">
-                /poll
-              </code>{" "}
-              widgets.
+              Vote on team decisions here. Anonymous, multiple-choice and timed
+              polls share a website link in Zulip. Other polls create a separate
+              Zulip vote.
             </p>
           </div>
 
@@ -673,10 +714,7 @@ export default function DashboardPollsPage() {
               <div className="space-y-2">
                 {optionInputs.map((value, index) => (
                   <div key={index} className="flex items-center gap-2">
-                    <label
-                      htmlFor={`poll-option-${index}`}
-                      className="sr-only"
-                    >
+                    <label htmlFor={`poll-option-${index}`} className="sr-only">
                       Option {index + 1}
                     </label>
                     <input
@@ -715,9 +753,7 @@ export default function DashboardPollsPage() {
               {optionInputs.length < 10 && (
                 <button
                   type="button"
-                  onClick={() =>
-                    setOptionInputs((current) => [...current, ""])
-                  }
+                  onClick={() => setOptionInputs((current) => [...current, ""])}
                   className="inline-flex min-h-11 items-center gap-1.5 rounded border border-ares-gold/40 px-3 py-2 text-xs font-bold text-ares-gold hover:bg-ares-gold/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ares-cyan"
                 >
                   <Plus aria-hidden="true" size={14} /> Add option
@@ -811,9 +847,16 @@ export default function DashboardPollsPage() {
                   }
                   className="h-4 w-4 accent-ares-gold"
                 />
-                <span>Also cross-post an interactive /poll to Zulip</span>
+                <span>Also cross-post to Zulip</span>
               </label>
 
+              {crossPostEnabled && (
+                <p>
+                  {isAnonymous || closesAtInput || selectionMode === "multiple"
+                    ? "Zulip will link to this website ballot. Only votes here count."
+                    : "Creates an independent, public Zulip /poll. Voters can select multiple answers there. Its votes and closing status do not sync with this ballot."}
+                </p>
+              )}
               {crossPostEnabled && (
                 <div className="grid grid-cols-1 gap-4 pt-2 sm:grid-cols-2">
                   <div className="space-y-1.5">
@@ -921,6 +964,8 @@ export default function DashboardPollsPage() {
         <p role="status" className="text-sm text-marble/80">
           Loading team polls…
         </p>
+      ) : loadFailed && !visiblePolls.length ? (
+        <p>Polls unavailable. Use Refresh to retry.</p>
       ) : visiblePolls.length === 0 ? (
         <div className="hero-card space-y-3 border border-white/10 bg-obsidian p-8 text-center">
           <BarChart3
@@ -954,6 +999,7 @@ export default function DashboardPollsPage() {
             return (
               <article
                 key={poll.id}
+                id={`poll-${poll.id}`}
                 aria-labelledby={`poll-title-${poll.id}`}
                 className="hero-card space-y-5 border border-white/10 bg-obsidian p-6"
               >
@@ -1169,20 +1215,22 @@ export default function DashboardPollsPage() {
                         )}
                       </button>
 
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => {
-                          setCrossPostModalPollId((current) =>
-                            current === poll.id ? null : poll.id,
-                          );
-                          setExistingCrossStream("general");
-                          setExistingCrossTopic("Team Polls");
-                        }}
-                        className="inline-flex min-h-11 items-center gap-1.5 rounded border border-ares-gold/40 px-3 py-2 text-xs font-bold text-ares-gold hover:bg-ares-gold/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ares-cyan disabled:opacity-50"
-                      >
-                        <Send aria-hidden="true" size={13} /> Post to Zulip
-                      </button>
+                      {isOpen && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => {
+                            setCrossPostModalPollId((current) =>
+                              current === poll.id ? null : poll.id,
+                            );
+                            setExistingCrossStream("general");
+                            setExistingCrossTopic("Team Polls");
+                          }}
+                          className="inline-flex min-h-11 items-center gap-1.5 rounded border border-ares-gold/40 px-3 py-2 text-xs font-bold text-ares-gold hover:bg-ares-gold/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ares-cyan disabled:opacity-50"
+                        >
+                          <Send aria-hidden="true" size={13} /> Post to Zulip
+                        </button>
+                      )}
 
                       {confirmArchiveId === poll.id ? (
                         <div className="flex items-center gap-2">
@@ -1216,10 +1264,14 @@ export default function DashboardPollsPage() {
                   )}
                 </div>
 
-                {crossPostModalPollId === poll.id && (
+                {isOpen && crossPostModalPollId === poll.id && (
                   <div className="space-y-3 rounded border border-ares-gold/30 bg-black/40 p-4">
                     <p className="text-xs font-bold text-ares-gold">
-                      Cross-post as a native Zulip /poll widget
+                      {poll.isAnonymous ||
+                      poll.closesAt ||
+                      poll.selectionMode === "multiple"
+                        ? "Share a link to this website ballot"
+                        : "Create an independent public Zulip /poll. It allows multiple answers. Votes and closing status do not sync."}
                     </p>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div className="space-y-1">
@@ -1240,7 +1292,9 @@ export default function DashboardPollsPage() {
                           <option value="general">#general</option>
                           <option value="kanban">#kanban</option>
                           {canPostAnnouncements && (
-                            <option value="announcements">#announcements</option>
+                            <option value="announcements">
+                              #announcements
+                            </option>
                           )}
                         </select>
                       </div>
@@ -1270,8 +1324,7 @@ export default function DashboardPollsPage() {
                         onClick={() => void crossPostExistingPoll(poll.id)}
                         className="inline-flex min-h-11 items-center gap-1.5 rounded bg-ares-gold px-4 py-2 text-xs font-black uppercase tracking-wider text-obsidian focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ares-cyan disabled:opacity-50"
                       >
-                        <Send aria-hidden="true" size={13} /> Send /poll to
-                        Zulip
+                        <Send aria-hidden="true" size={13} /> Send to Zulip
                       </button>
                       <button
                         type="button"

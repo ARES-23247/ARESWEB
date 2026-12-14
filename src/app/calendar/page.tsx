@@ -216,8 +216,8 @@ export default function CalendarPage() {
           <div className="lg:col-span-7 xl:col-span-8 flex flex-col">
             <div className="bg-black/20 border border-white/10 ares-cut-lg overflow-hidden flex-1 shadow-2xl flex flex-col min-h-[480px]">
               {/* Calendar Grid Controller Header */}
-              <div className="flex items-center justify-between p-6 border-b border-white/10 bg-black/30">
-                <h2 className="text-xl font-black text-white font-heading uppercase tracking-widest">
+              <div className="flex flex-col sm:flex-row flex-wrap gap-3 items-center justify-between p-3 sm:p-6 border-b border-white/10 bg-black/30">
+                <h2 className="text-lg sm:text-xl text-center font-black text-white font-heading uppercase tracking-widest [overflow-wrap:anywhere]">
                   {monthsList[activeMonth]} <span className="text-ares-gold">{activeYear}</span>
                 </h2>
                 <div className="flex items-center gap-2">
@@ -268,9 +268,11 @@ export default function CalendarPage() {
                     <button
                       key={idx}
                       onClick={() => setSelectedDate(dayCell.date)}
-                      aria-label={`${formatFullDate(dayCell.date)}: ${dayEvents.length === 0 ? "No scheduled events" : `${dayEvents.length} event${dayEvents.length === 1 ? "" : "s"} scheduled`}`}
+                      aria-label={`${formatFullDate(dayCell.date)}: ${dayEvents.length === 0 ? (nextCursor || isLoading || loadError ? "No loaded events" : "No scheduled events") : `${dayEvents.length} event${dayEvents.length === 1 ? "" : "s"} scheduled`}`}
                       className={`relative min-h-[70px] sm:min-h-[85px] p-2 flex flex-col items-start justify-between text-left group transition-all duration-300 cursor-pointer ${
-                        dayCell.isCurrentMonth ? "bg-black/10 text-marble" : "bg-black/40 text-marble/60"
+                        dayCell.isCurrentMonth
+                          ? "bg-black/10 text-marble"
+                          : "bg-black/40 text-marble/60"
                       } ${
                         isSelected
                           ? "bg-ares-red/10 border-2 border-ares-red ring-1 ring-ares-red/20 z-10"
@@ -397,8 +399,10 @@ export default function CalendarPage() {
             {upcomingEvents.length === 0 ? (
               <div className="bg-black/20 border border-white/10 ares-cut-lg p-12 text-center text-marble/60 text-sm font-bold uppercase tracking-wider flex items-center justify-center gap-2">
                 <Info size={16} className="text-ares-bronze" />
-                {loadError && events.length === 0
+                {loadError
                   ? "Upcoming schedule unavailable until the calendar reconnects."
+                  : isLoading ? "Loading upcoming events…"
+                  : nextCursor ? "Load more events to check the rest of the schedule."
                   : "No upcoming events scheduled."}
               </div>
             ) : (

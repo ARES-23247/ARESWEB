@@ -20,7 +20,8 @@ vi.mock("../../lib/ftcScoutSync", () => ({
 vi.mock("../../lib/firebase-admin", () => {
   function makeCollection(map: Map<string, Record<string, unknown>>) {
     let counter = 1;
-    const buildQuery = (predicate: (doc: Record<string, unknown>) => boolean) => ({
+    const buildQuery = (predicate: (doc: Record<string, unknown>) => boolean, offset = 0) => ({
+      startAfter: (doc: {id: string}) => buildQuery(predicate, [...map.keys()].indexOf(doc.id) + 1),
       where: (field: string, op: string, val: unknown) =>
         buildQuery((doc) => predicate(doc) && (op === "==" ? doc[field] === val : true)),
       orderBy: () => buildQuery(predicate),
@@ -28,7 +29,7 @@ vi.mock("../../lib/firebase-admin", () => {
         get: async () => ({
           docs: [...map.entries()]
             .filter(([, data]) => predicate(data))
-            .slice(0, max)
+            .slice(offset, offset + max)
             .map(([id, data]) => ({ id, exists: true, data: () => data })),
         }),
       }),
@@ -189,6 +190,73 @@ describe("Tournament Championship Operations Routes", () => {
     });
     store.profiles.set("student_1", { nickname: "Ada" });
     store.profiles.set("mentor_1", { nickname: "CoachGrace" });
+  });
+
+  it("checks revisions transactionally and refuses stale or archived card replacements", async () => {
+    const request = {
+      params: { id: "tourney_1" },
+      uid: "student_1",
+      role: "member" as const,
+    };
+    const body = {
+      teamNumber: "11115",
+      drivetrain: "First",
+      canClearBarrierOrTrench: true,
+    };
+    const write = (fields: Record<string, unknown>) =>
+      invokeRoute("post", "/:id/scouting/pit", {
+        ...request,
+        body: { ...body, ...fields },
+      });
+    expect((await write({})).error).toBeNull();
+    const key = "tourney_1_11115";
+    const expectedUpdatedAt = store.pitScouting.get(key)?.updatedAt;
+    expect(
+      (await write({ expectedUpdatedAt, drivetrain: "Second" })).error,
+    ).toBeNull();
+    expect((await write({ expectedUpdatedAt })).error).toMatchObject({
+      status: 409,
+    });
+    expect((await write({})).error).toMatchObject({ status: 409 });
+    expect(store.pitScouting.get(key)?.drivetrain).toBe("Second");
+    store.pitScouting.set(key, { ...store.pitScouting.get(key), isDeleted: 1 });
+    expect(
+      (
+        await write({
+          expectedUpdatedAt: store.pitScouting.get(key)?.updatedAt,
+        })
+      ).error,
+    ).toMatchObject({ status: 409 });
+  });
+
+  it("counts the latest observation per team and match across page and archive boundaries", async () => {
+    for (let i = 0; i < 252; i++) {
+      store.standScouting.set("r" + i, {
+        tournamentId: "tourney_1",
+        teamNumber: i === 251 ? "2" : "1",
+        matchNumber: i === 250 ? " q1 " : "Q" + i,
+        autoScoreEstimate: i,
+        createdAt: new Date(1700000000000 + i).toISOString(),
+        isDeleted: i === 0 ? 1 : 0,
+      });
+    }
+    const result = await invokeRoute("get", "/:id/scouting", {
+      params: { id: "tourney_1" },
+      uid: "student_1",
+      role: "member",
+    });
+    expect(result.error).toBeNull();
+    const payload = result.res.payload as {
+      standScouting: unknown[];
+      teamSummaries: unknown[];
+    };
+    expect(payload.standScouting).toHaveLength(251);
+    expect(payload.teamSummaries).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ teamNumber: "1", matchesScouted: 249 }),
+        expect.objectContaining({ teamNumber: "2", matchesScouted: 1 }),
+      ]),
+    );
   });
 
   it("allows verified student members to submit pit & stand scouting and computes reliability summaries without leaking UIDs", async () => {

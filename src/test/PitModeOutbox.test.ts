@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearSupersededOutboxMutations,
+  writePitCardInOrder,
   enqueueTournamentMutation,
   flushTournamentOutbox,
   isAuthExpiredOutboxError,
@@ -14,6 +15,107 @@ import {
 describe("pitModeOutbox", () => {
   beforeEach(() => {
     window.localStorage.clear();
+  });
+
+  it.each([true, false])(
+    "does not revive an older pit card after a late response (success %s)",
+    async (success) => {
+      const old = {
+        teamNumber: "20",
+        drivetrain: "old",
+        canClearBarrierOrTrench: false,
+      };
+      enqueueTournamentMutation(
+        { tournamentId: "t1", kind: "pit_scouting", payload: old },
+        "u",
+      );
+      let finish!: () => void;
+      const response = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      const submitPit = vi.fn(async () => {
+        await response;
+        if (!success) throw new Error("offline");
+        return { updatedAt: "revision" };
+      });
+      const flushing = flushTournamentOutbox(
+        "t1",
+        { submitPit, submitStand: vi.fn(), savePitState: vi.fn() },
+        "u",
+      );
+      const newer = { ...old, drivetrain: "new" };
+      const manual = vi.fn().mockResolvedValue({ updatedAt: "newer" });
+      const saving = writePitCardInOrder("t1", "u", newer, manual);
+      expect(manual).not.toHaveBeenCalled();
+      clearSupersededOutboxMutations("t1", () => true, "u");
+      enqueueTournamentMutation(
+        {
+          tournamentId: "t1",
+          kind: "pit_scouting",
+          payload: { ...old, teamNumber: "21" },
+        },
+        "u",
+      );
+      finish();
+      await Promise.all([flushing, saving]);
+      expect(submitPit).toHaveBeenCalledOnce();
+      expect(manual).toHaveBeenCalledWith("t1", {
+        ...newer,
+        ...(success ? { expectedUpdatedAt: "revision" } : {}),
+      });
+      expect(listTournamentOutbox("t1", "u")).toMatchObject([
+        { payload: { teamNumber: "21" } },
+      ]);
+    },
+  );
+
+  it("preserves a conflicted pit card for human review without blocking other reports", async () => {
+    const payload = {
+      teamNumber: "20",
+      drivetrain: "draft",
+      canClearBarrierOrTrench: false,
+    };
+    enqueueTournamentMutation(
+      { tournamentId: "t1", kind: "pit_scouting", payload },
+      "u",
+    );
+    enqueueTournamentMutation(
+      {
+        tournamentId: "t1",
+        kind: "pit_scouting",
+        payload: { ...payload, teamNumber: "21" },
+      },
+      "u",
+    );
+    const submitPit = vi
+      .fn()
+      .mockRejectedValueOnce({ status: 409 })
+      .mockResolvedValueOnce({});
+    const result = await flushTournamentOutbox(
+      "t1",
+      { submitPit, submitStand: vi.fn(), savePitState: vi.fn() },
+      "u",
+    );
+    expect(result.flushed).toBe(1);
+    expect(result.remaining).toMatchObject([{ payload }]);
+  });
+
+  it("skips queued versions already superseded before dispatch", async () => {
+    const payload = {
+      teamNumber: "20",
+      drivetrain: "old",
+      canClearBarrierOrTrench: false,
+    };
+    const [queued] = enqueueTournamentMutation(
+      { tournamentId: "t1", kind: "pit_scouting", payload },
+      "u",
+    );
+    clearSupersededOutboxMutations("t1", () => true, "u");
+    const submit = vi.fn();
+    expect(await writePitCardInOrder("t1", "u", payload, submit, queued)).toBe(
+      false,
+    );
+    expect(submit).not.toHaveBeenCalled();
   });
 
   it("coalesces duplicate pit_scouting for the same team and pit_state while keeping distinct stand_scouting entries", () => {

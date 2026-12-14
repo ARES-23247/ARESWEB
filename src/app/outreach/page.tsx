@@ -15,6 +15,8 @@ import {
   type OutreachLog,
 } from "./OutreachSections";
 
+import { loadOutreachMetrics } from "@/lib/publicImpact";
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -65,11 +67,8 @@ export default function OutreachPage() {
     else setIsLoadingLogs(true);
 
     try {
-      const response = await fetch("/api/outreach?limit=50");
-      if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-      const payload: unknown = await response.json();
-      if (!isRecord(payload) || !Array.isArray(payload.logs)) throw new Error("HTTP 502: Invalid outreach response");
-      setLogs(payload.logs.map(parseOutreachLog).filter((log): log is OutreachLog => log !== null));
+      const records = await loadOutreachMetrics(50);
+      setLogs(records.map(parseOutreachLog).filter((log): log is OutreachLog => log !== null));
       setLogLoadError(null);
     } catch (error) {
       logger.error("Failed to load outreach records from the public API:", error);

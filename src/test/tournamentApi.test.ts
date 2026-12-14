@@ -23,6 +23,17 @@ import {
 
 vi.mock("@/lib/api", () => ({ authenticatedFetch: vi.fn() }));
 
+it.each([fetchTournamentScouting, fetchTournamentPitState])(
+  "rejects failed and incomplete panel data instead of inventing defaults",
+  async (load) => {
+    vi.mocked(authenticatedFetch)
+      .mockResolvedValueOnce(jsonResponse({}, 503, "Unavailable"))
+      .mockResolvedValueOnce(jsonResponse({ success: true }));
+    await expect(load("states")).rejects.toMatchObject({ status: 503 });
+    await expect(load("states")).rejects.toMatchObject({ status: 502 });
+  },
+);
+
 const tournament = {
   id: "states",
   name: "State Championship",
