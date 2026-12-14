@@ -175,6 +175,30 @@ describe("Championship Phase 1 Tournament Components", () => {
     expect(listTournamentOutbox("t1", "u")).toHaveLength(0);
   });
 
+  it("preserves an archived-card conflict for review and local discard, even after reconnect", async () => {
+    enqueueTournamentMutation({
+      tournamentId: "archive-test", kind: "pit_scouting",
+      payload: { teamNumber: "42", drivetrain: "Draft drive", canClearBarrierOrTrench: false, notes: "Offline notes" },
+    }, "u");
+    mockSubmitPit.mockRejectedValueOnce({ status: 409 });
+    const props = {
+      tournamentId: "archive-test", userUid: "u", isLoading: false,
+      onRefresh: vi.fn(), scoutingBundle: { pitScouting: [], standScouting: [], teamSummaries: [] },
+    };
+    const { rerender } = render(<TournamentScoutingHub {...props} loadFailed />);
+    fireEvent.click(screen.getByRole("button", { name: "Sync Outbox" }));
+    await waitFor(() => expect(props.onRefresh).toHaveBeenCalled());
+    expect(screen.queryByText(/no longer available/i)).not.toBeInTheDocument();
+    expect(listTournamentOutbox("archive-test", "u")).toHaveLength(1);
+    rerender(<TournamentScoutingHub {...props} />);
+    expect(await screen.findByText(/no longer available/i)).toBeVisible();
+    fireEvent.click(screen.getByText("Review local draft"));
+    expect(screen.getByDisplayValue("Offline notes")).toBeVisible();
+    fireEvent.click(screen.getByText("Discard local draft"));
+    expect(listTournamentOutbox("archive-test", "u")).toHaveLength(0);
+    expect(mockSubmitPit).toHaveBeenCalledTimes(1);
+  });
+
   it("hides unverified pit defaults until retry succeeds", () => {
     const retry = vi.fn();
     render(

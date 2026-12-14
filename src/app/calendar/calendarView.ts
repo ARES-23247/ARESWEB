@@ -84,7 +84,8 @@ export function buildSingleEventIcsDataUrl(event: TeamEvent): string {
   const safeEnd =
     parsedEnd && !Number.isNaN(parsedEnd.getTime()) && parsedEnd.getTime() > safeStart.getTime()
       ? parsedEnd
-      : new Date(safeStart.getTime() + 60 * 60 * 1000);
+      // Match the subscription feed when the publisher supplied no end.
+      : new Date(safeStart.getTime() + 2 * 60 * 60 * 1000);
 
   const lines = [
     "BEGIN:VCALENDAR",

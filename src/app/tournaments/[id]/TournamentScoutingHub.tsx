@@ -392,8 +392,8 @@ export function TournamentScoutingHub({
         if (item.kind !== "pit_scouting") return null;
         const local = item.payload;
         const current = pitByTeam.get(local.teamNumber);
-        if (!current || current.updatedAt === local.expectedUpdatedAt)
-          return null;
+        if (!item.needsReview && (!current || current.updatedAt === local.expectedUpdatedAt)) return null;
+        const verified = scoutingBundle && !isLoading && !loadFailed;
         return (
           <div
             key={item.id}
@@ -401,12 +401,16 @@ export function TournamentScoutingHub({
             className="my-3 space-y-2 rounded border border-ares-gold/40 p-3 text-sm"
           >
             <p>
-              Team #{local.teamNumber} has a newer server card. Your local draft
-              is still queued. Compare the cards before saving.
+              Team #{local.teamNumber} · Your local draft is still queued.{" "}
+              {!verified
+                ? "Refresh scouting to check the server card."
+                : current
+                  ? "Compare the cards before saving."
+                  : "The server card is no longer available. Automatic retries are paused."}
             </p>
-            <p>
-              Server card · {current.drivetrain} · {current.notes}
-            </p>
+            {verified && current && (
+              <p>Server card · {current.drivetrain} · {current.notes}</p>
+            )}
             <button
               type="button"
               className="underline"
@@ -425,7 +429,7 @@ export function TournamentScoutingHub({
             >
               Review local draft
             </button>
-            <button
+            {verified && <button
               type="button"
               className="ml-4 underline"
               onClick={() => {
@@ -439,8 +443,8 @@ export function TournamentScoutingHub({
                 );
               }}
             >
-              Keep server card and discard local draft
-            </button>
+              {current ? "Keep server card and discard local draft" : "Discard local draft"}
+            </button>}
           </div>
         );
       })}

@@ -1,4 +1,8 @@
 import { expect, test } from "./fixtures";
+import { readFileSync } from "node:fs";
+import { renderStaticShell, staticPageMetadata } from "../scripts/prerender-static-routes.mjs";
+
+const shell = readFileSync("index.html", "utf8");
 
 /**
  * Smoke coverage for public routes that had no end-to-end assertions: each
@@ -77,6 +81,14 @@ for (let offset = 0; offset < publicRoutes.length; offset += 5) {
       });
       await expect(page.getByRole("main")).toHaveCount(1);
       await expect(page.getByRole("main")).toBeVisible();
+      const metadata = staticPageMetadata.find(([route]) => route === path);
+      expect(metadata, path).toBeDefined();
+      const raw = await page.evaluate(html => {
+        const doc = new DOMParser().parseFromString(html, "text/html");
+        return { title: doc.title, description: doc.querySelector<HTMLMetaElement>("meta[name=description]")!.content };
+      }, renderStaticShell(shell, metadata as Parameters<typeof renderStaticShell>[1]));
+      await expect(page).toHaveTitle(raw.title);
+      await expect(page.locator("head meta[name=description]")).toHaveAttribute("content", raw.description);
       const canonical = page.locator('head link[rel="canonical"]');
       await expect(canonical).toHaveCount(1);
       await expect(canonical).toHaveAttribute("href", `https://aresfirst.org${path}`);

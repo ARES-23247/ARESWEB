@@ -66,6 +66,15 @@ export function registerCalendarPublicRoutes(router: Router): void {
   router.get(
     "/events",
     asyncHandler(async (req, res) => {
+      const from = req.query.fromDate;
+      if (from !== undefined && (
+        !isOccurrenceDate(from) ||
+        !Number.isFinite(Date.parse(from)) ||
+        new Date(from).toISOString().slice(0, 10) !== from ||
+        from < "1900-01-01" || from > "9998-12-31"
+      )) {
+        throw new ApiError(400, "Invalid calendar start date.", "INVALID_DATE");
+      }
       const limitValue = parseLimit(req.query.limit, 50, 100);
       let query: FirebaseFirestore.Query = adminDb
         .collection("events")
@@ -80,6 +89,7 @@ export function registerCalendarPublicRoutes(router: Router): void {
         pageDocuments,
         false,
         occurrenceWindowDays(req.query.expandDays),
+        from,
       );
 
       res.json({

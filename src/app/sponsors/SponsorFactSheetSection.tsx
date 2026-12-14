@@ -99,8 +99,8 @@ export default function SponsorFactSheetSection({
               </p>
             </div>
 
-            <div className="flex items-center gap-3">
-              <div className="flex items-center gap-2.5 rounded-xl border border-white/15 bg-white p-2 text-black print:border-black">
+            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-3">
+              <div className="flex min-w-0 max-w-full items-center gap-2.5 rounded-xl border border-white/15 bg-white p-2 text-black print:border-black">
                 <svg
                   role="img"
                   aria-label="QR code for ARES 23247 sponsorship page"
@@ -110,7 +110,7 @@ export default function SponsorFactSheetSection({
                   <rect width={qrSize} height={qrSize} fill="#ffffff" />
                   <path d={qrPath} fill="#000000" />
                 </svg>
-                <div className="pr-1 text-left">
+                <div className="min-w-0 pr-1 text-left [overflow-wrap:anywhere]">
                   <span className="block text-[9px] font-black uppercase tracking-wider">
                     Partner Portal
                   </span>
@@ -123,7 +123,7 @@ export default function SponsorFactSheetSection({
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="clipped-button bg-ares-red text-white text-xs uppercase font-black inline-flex items-center gap-2 cursor-pointer print:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ares-cyan"
+                className="clipped-button max-w-full bg-ares-red text-white text-xs uppercase font-black inline-flex items-center justify-center gap-2 cursor-pointer print:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ares-cyan"
               >
                 <Printer size={14} aria-hidden="true" /> Print Fact Sheet
               </button>

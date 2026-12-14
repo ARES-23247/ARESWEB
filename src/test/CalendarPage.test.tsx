@@ -178,6 +178,15 @@ describe("CalendarPage Interactive Grid & Filter UX", () => {
     const icsUrl = buildSingleEventIcsDataUrl(mockEvents[0] as never);
     expect(icsUrl.startsWith("data:text/calendar;charset=utf-8,")).toBe(true);
     expect(decodeURIComponent(icsUrl)).toContain("SUMMARY:Software Autonomous Calibration");
+    const winter = {
+      id: "winter", title: "Winter event", category: "internal",
+      dateStart: "2027-01-09T17:00:00.000Z", dateEnd: "2027-01-09T18:00:00.000Z",
+    } as const;
+    const download = decodeURIComponent(buildSingleEventIcsDataUrl(winter));
+    expect(download).toContain("DTSTART:20270109T170000Z");
+    expect(download).toContain("DTEND:20270109T180000Z");
+    expect(decodeURIComponent(buildSingleEventIcsDataUrl({ ...winter, dateEnd: undefined })))
+      .toContain("DTEND:20270109T190000Z");
     expect(decodeURIComponent(icsUrl)).toContain("LOCATION:MARS Laboratory");
 
     vi.mocked(authenticatedFetch).mockResolvedValue(jsonResponse({ events: mockEvents, nextCursor: null }));
@@ -195,6 +204,38 @@ describe("CalendarPage Interactive Grid & Filter UX", () => {
 
     expect(screen.getAllByRole("heading", { name: "WV FTC State Championship" })).not.toHaveLength(0);
     expect(screen.queryByRole("heading", { name: "Software Autonomous Calibration" })).not.toBeInTheDocument();
+  });
+
+  it("loads another date range and ignores a late response after returning to today", async () => {
+    let finish!: (response: Response) => void;
+    vi.mocked(authenticatedFetch)
+      .mockResolvedValueOnce(jsonResponse({ events: [] }))
+      .mockImplementationOnce(() => new Promise<Response>(resolve => { finish = resolve; }));
+    render(<MemoryRouter><CalendarPage /></MemoryRouter>);
+    expect(await screen.findByText("No events scheduled for this day.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Previous Month" }));
+    expect(screen.getByText("Loading the schedule…")).toBeVisible();
+    const urls = vi.mocked(authenticatedFetch).mock.calls.map(([path]) => new URL(String(path), "https://example.invalid"));
+    expect(urls[1].searchParams.get("expandDays")).toBe("56");
+    expect(urls[1].searchParams.get("fromDate")).not.toBe(urls[0].searchParams.get("fromDate"));
+    fireEvent.click(screen.getByRole("button", { name: "Jump to Today" }));
+    finish(jsonResponse({}, 503));
+    expect(await screen.findByText("No events scheduled for this day.")).toBeVisible();
+    expect(screen.queryByText("Unable to load the team calendar")).toBeNull();
+  });
+
+  it("never infers availability while paginated or filtered", async () => {
+    vi.mocked(authenticatedFetch)
+      .mockResolvedValueOnce(jsonResponse({ events: [], nextCursor: "more" }))
+      .mockResolvedValueOnce(jsonResponse({ events: [] }));
+    render(<MemoryRouter><CalendarPage /></MemoryRouter>);
+    expect(await screen.findByText("Load more events to see the full schedule.")).toBeVisible();
+    expect(screen.queryByText(/ready for booking|no events scheduled/i)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Load more events" }));
+    expect(await screen.findByText("No events scheduled for this day.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Outreach" }));
+    expect(screen.getByText("Showing only the selected category.")).toBeVisible();
+    expect(screen.queryByText(/ready for booking|no events scheduled/i)).toBeNull();
   });
 
   it("copies calendar feed URL to clipboard and gives visual confirmation", async () => {
@@ -232,5 +273,7 @@ describe("CalendarPage Interactive Grid & Filter UX", () => {
 
     expect(await screen.findByText("Unable to load the team calendar")).toBeInTheDocument();
     expect(screen.getByText("Upcoming schedule unavailable until the calendar reconnects.")).toBeInTheDocument();
+    expect(screen.getByText(/full schedule is unavailable/i)).toBeVisible();
+    expect(screen.queryByText(/ready for booking|no events scheduled/i)).toBeNull();
   });
 });

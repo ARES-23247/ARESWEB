@@ -1,7 +1,7 @@
 "use client";
 
 import { logger } from "@/utils/logger";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -27,17 +27,77 @@ import { buildCalendarDays, eventDetailHref, formatEventTime, formatFullDate, is
 import { toPlainText } from "@/lib/contentFormatters";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 
+const TIMELINE_DAYS = 190;
+const MONTH_DAYS = 56;
+const ZONE_MARGIN = 2;
+
+// Calendar-day arithmetic keeps grid dates stable across DST changes.
+function dayKey(date: Date, offset = 0) {
+  return new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate() + offset))
+    .toISOString().slice(0, 10);
+}
+
+function useCalendarRange(from: string | null, days: number) {
+  const [page, setPage] = useState<{
+    from: string;
+    events: TeamEvent[];
+    nextCursor: string | null;
+    error?: string;
+  }>();
+  const [loading, setLoading] = useState(false);
+  const request = useRef<AbortController | null>(null);
+  const load = useCallback(async (cursor: string | null = null) => {
+    if (!from) return;
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    setLoading(true);
+    try {
+      const result = await fetchPublicEvents(50, cursor, days, from, controller.signal);
+      if (controller.signal.aborted) return;
+      setPage(previous => {
+        if (!cursor || previous?.from !== from) return { from, ...result };
+        const merged = new Map(previous.events.map(event => [event.id, event]));
+        result.events.forEach(event => merged.set(event.id, event));
+        return { from, events: [...merged.values()], nextCursor: result.nextCursor };
+      });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      logger.error("Unable to load published calendar events:", error);
+      setPage(previous => ({
+        from,
+        events: previous?.from === from ? previous.events : [],
+        nextCursor: cursor,
+        error: error instanceof Error ? error.message : "Calendar unavailable",
+      }));
+    } finally {
+      if (!controller.signal.aborted) setLoading(false);
+    }
+  }, [days, from]);
+
+  useEffect(() => {
+    void load();
+    return () => {
+      request.current?.abort();
+      request.current = null;
+    };
+  }, [load]);
+
+  const current = page?.from === from ? page : undefined;
+  return {
+    events: current?.events ?? [],
+    nextCursor: current?.nextCursor ?? null,
+    isLoading: Boolean(from && (loading || !current)),
+    loadError: current?.error,
+    load,
+  };
+}
+
 export default function CalendarPage() {
   const { user, authorizedUser } = useAuth();
   const canEdit = !!(user && authorizedUser && authorizedUser.role !== "unverified");
-  const [events, setEvents] = useState<TeamEvent[]>([]);
   const [filter, setFilter] = useState<CalendarFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
-  const [isLive, setIsLive] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-
   const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const { copyStatus, copyToClipboard } = useCopyToClipboard();
@@ -77,35 +137,30 @@ export default function CalendarPage() {
     setIsEditorOpen(true);
   };
 
-  const loadEvents = useCallback(async (cursor: string | null = null, append = false) => {
-    setIsLoading(true);
-    try {
-      const page = await fetchPublicEvents(50, cursor, 190);
-      setEvents((current) => {
-        if (!append) return page.events;
-        const merged = new Map(current.map((event) => [event.id, event]));
-        page.events.forEach((event) => merged.set(event.id, event));
-        return Array.from(merged.values());
-      });
-      setNextCursor(page.nextCursor);
-      setIsLive(true);
-      setLoadError(null);
-    } catch (error) {
-      logger.error("Unable to load published calendar events:", error);
-      setIsLive(false);
-      setLoadError(error instanceof Error ? error.message : String(error));
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadEvents();
-  }, [loadEvents]);
-
   const activeYear = currentDate.getFullYear();
   const activeMonth = currentDate.getMonth(); // 0-indexed
   const calendarDays = buildCalendarDays(activeYear, activeMonth);
+
+  // A second bounded query keeps earlier/later month navigation independent of
+  // the timeline. Include adjacent days for visitors outside the team time zone.
+  const [origin] = useState(() => calendarDays[0].date);
+  const timeline = useCalendarRange(dayKey(origin, -ZONE_MARGIN), TIMELINE_DAYS);
+  const { events, nextCursor, isLoading, loadError } = timeline;
+  const first = calendarDays[0].date;
+  const last = calendarDays[calendarDays.length - 1].date;
+  const covered = first >= origin &&
+    dayKey(last, ZONE_MARGIN) <= dayKey(origin, TIMELINE_DAYS - ZONE_MARGIN);
+  const month = useCalendarRange(covered ? null : dayKey(first, -ZONE_MARGIN), MONTH_DAYS);
+  const grid = covered ? timeline : month;
+  const scheduleNotice = grid.isLoading
+    ? "Loading the schedule…"
+    : grid.loadError
+      ? "The full schedule is unavailable. Retry to check this day."
+      : grid.nextCursor
+        ? "Load more events to see the full schedule."
+        : filter !== "all"
+          ? "Showing only the selected category."
+          : undefined;
 
   const monthsList = [
     "January",
@@ -123,11 +178,15 @@ export default function CalendarPage() {
   ];
 
   const handlePrevMonth = () => {
-    setCurrentDate(new Date(activeYear, activeMonth - 1, 1));
+    const date = new Date(activeYear, activeMonth - 1, 1);
+    setCurrentDate(date);
+    setSelectedDate(date);
   };
 
   const handleNextMonth = () => {
-    setCurrentDate(new Date(activeYear, activeMonth + 1, 1));
+    const date = new Date(activeYear, activeMonth + 1, 1);
+    setCurrentDate(date);
+    setSelectedDate(date);
   };
 
   const handleJumpToToday = () => {
@@ -138,7 +197,7 @@ export default function CalendarPage() {
 
   // Get events on a specific day, filtered by active category
   const getEventsForDay = (date: Date) => {
-    return events.filter((event) => {
+    return grid.events.filter((event) => {
       if (!event.dateStart) return false;
       const eventDate = new Date(event.dateStart);
       const matchesDay = isSameDay(eventDate, date);
@@ -192,21 +251,24 @@ export default function CalendarPage() {
         <CalendarHeader
           canEdit={canEdit}
           filter={filter}
-          isLoading={isLoading}
-          isLive={isLive}
-          eventCount={events.length}
+          isLoading={grid.isLoading}
+          isLive={!grid.loadError && !grid.isLoading}
+          eventCount={grid.events.length}
           onCreate={() => handleOpenInlineCreate(selectedDate)}
           onFilterChange={setFilter}
         />
 
         {/* ─── INTERACTIVE MONTH-GRID CALENDAR (Top Dashboard Section) ─── */}
-        {loadError && (
+        {(loadError || grid.loadError) && (
           <div className="mb-10">
             <PublicDataState
               title="Unable to load the team calendar"
               message="The published schedule could not be reached. Check your connection and try again."
-              diagnostic={loadError}
-              onRetry={() => void loadEvents()}
+              diagnostic={grid.loadError ?? loadError}
+              onRetry={() => {
+                if (loadError) void timeline.load(nextCursor);
+                if (!covered && grid.loadError) void grid.load(grid.nextCursor);
+              }}
             />
           </div>
         )}
@@ -268,7 +330,7 @@ export default function CalendarPage() {
                     <button
                       key={idx}
                       onClick={() => setSelectedDate(dayCell.date)}
-                      aria-label={`${formatFullDate(dayCell.date)}: ${dayEvents.length === 0 ? (nextCursor || isLoading || loadError ? "No loaded events" : "No scheduled events") : `${dayEvents.length} event${dayEvents.length === 1 ? "" : "s"} scheduled`}`}
+                      aria-label={`${formatFullDate(dayCell.date)}: ${dayEvents.length === 0 ? (scheduleNotice ?? "No scheduled events") : `${dayEvents.length} event${dayEvents.length === 1 ? "" : "s"} scheduled`}`}
                       className={`relative min-h-[70px] sm:min-h-[85px] p-2 flex flex-col items-start justify-between text-left group transition-all duration-300 cursor-pointer ${
                         dayCell.isCurrentMonth
                           ? "bg-black/10 text-marble"
@@ -332,6 +394,7 @@ export default function CalendarPage() {
             <SelectedEventPanel
               selectedDate={selectedDate}
               selectedDayEvents={selectedDayEvents}
+              scheduleNotice={scheduleNotice}
               canEdit={canEdit}
               formatFullDate={formatFullDate}
               formatEventTime={formatEventTime}
@@ -349,11 +412,18 @@ export default function CalendarPage() {
           </div>
         </div>
 
+        {!covered && grid.nextCursor && (
+          <button type="button" disabled={grid.isLoading} className="mb-4 underline"
+            onClick={() => void grid.load(grid.nextCursor)}>
+            Load more events for this month
+          </button>
+        )}
+
         {nextCursor && (
           <div className="mt-10 flex justify-center">
             <button
               type="button"
-              onClick={() => void loadEvents(nextCursor, true)}
+              onClick={() => void timeline.load(nextCursor)}
               disabled={isLoading}
               className="rounded border border-ares-gold/40 bg-ares-gold/10 px-5 py-3 text-xs font-black uppercase tracking-widest text-ares-gold transition-colors hover:bg-ares-gold/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ares-cyan disabled:cursor-not-allowed disabled:opacity-50"
             >
@@ -562,7 +632,8 @@ export default function CalendarPage() {
             setEditorDate(undefined);
             setEditorEventId(null);
             setEditorOccurrenceDate(null);
-            void loadEvents();
+            void timeline.load();
+            if (!covered) void grid.load();
           }}
         />
       )}

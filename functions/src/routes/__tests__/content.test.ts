@@ -82,6 +82,20 @@ describe("public content DTO API", () => {
     expect(mocks.limit).toHaveBeenCalledWith(100);
   });
 
+  it("caps public previews and omits addresses before truncating them", async () => {
+    mocks.get.mockResolvedValue({
+      docs: [document("preview", {
+        status: "published", isDeleted: 0, approvalStatus: "approved",
+        content: "Update contact@example.invalid " + "text ".repeat(200) + "private@example.invalid",
+      })],
+    });
+    await handler("/posts")(req, res, next);
+    const { snippet } = res.json.mock.calls[0][0].posts[0];
+    expect(snippet).toContain("Update [contact omitted]");
+    expect(snippet).not.toContain("@");
+    expect(snippet.length).toBeLessThanOrEqual(200);
+  });
+
   it("returns a bounded blog detail and rejects unsafe or unpublished slugs", async () => {
     req.params.slug = "build-log";
     mocks.docGet.mockResolvedValue({

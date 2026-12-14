@@ -4,6 +4,7 @@ import { asyncHandler } from "../lib/utils";
 import { ApiError } from "../middleware/errorHandler";
 import { publishedDocumentDto } from "../lib/contentDtos";
 import { resolvePublishedContentData } from "../lib/contentVisibility";
+import { toPlainText } from "../lib/contentFormatters";
 
 const router = express.Router();
 
@@ -43,7 +44,11 @@ function postDto(id: string, data: Record<string, unknown>, includeContent: bool
     slug: id,
     title: text(data.title, 200) || "Untitled Post",
     date: text(data.date, 80),
-    snippet: rawSnippet,
+    snippet: includeContent
+      ? rawSnippet
+      : toPlainText(rawSnippet)
+          .replace(/[^\s@<>]+@[^\s@<>]+/gu, "[contact omitted]")
+          .slice(0, 200).trimEnd(),
     thumbnail: text(data.thumbnail, 4_096),
     author: text(data.author, 120) || "ARES Member",
     authorAvatar: text(data.authorAvatar, 2_048),
